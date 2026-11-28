@@ -138,14 +138,16 @@ class TestFantasyReminders:
         assert "**The League 2031**" in sent_message
 
 
-def make_digest_team(name: str, wins: int) -> Mock:
+def make_digest_team(
+    name: str, wins: int, streak_type: str = "", streak_length: int = 0
+) -> Mock:
     team = Mock()
     team.team_name = name
     team.wins = wins
     team.losses = 14 - wins
     team.points_for = 1000.0
-    team.streak_length = 0
-    team.streak_type = ""
+    team.streak_length = streak_length
+    team.streak_type = streak_type
     return team
 
 
@@ -172,6 +174,160 @@ async def run_digest(mock_bot, mock_channel, league) -> None:
     with patch.object(FantasyReminders, "reminder_scheduler", return_value=None):
         cog = FantasyReminders(mock_bot)
     await cog.build_matchup_digest(mock_channel, league)
+
+
+def make_player(points: float, slot: str) -> Mock:
+    """A lineup entry. slot "BE" is the bench; anything else is a starter."""
+    player = Mock()
+    player.points = points
+    player.slot_position = slot
+    return player
+
+
+def make_box(
+    home,
+    away,
+    home_score: float,
+    away_score: float,
+    home_bench: float = 0.0,
+    away_bench: float = 0.0,
+    home_projected: float = 100.0,
+    away_projected: float = 100.0,
+) -> Mock:
+    box = Mock()
+    box.home_team, box.away_team = home, away
+    box.home_score, box.away_score = home_score, away_score
+    box.home_lineup = [make_player(50.0, "QB"), make_player(home_bench, "BE")]
+    box.away_lineup = [make_player(50.0, "QB"), make_player(away_bench, "BE")]
+    box.home_projected, box.away_projected = home_projected, away_projected
+    return box
+
+
+def make_golden_league(scoring_period: int) -> Mock:
+    """Four teams, two games in the recap week and two in the preview week.
+    The awards are spread over the teams, so a mix-up between two awards
+    (say top and lowest scorer swapped) changes the message."""
+    a = make_digest_team("Alpha", 6, streak_type="WIN", streak_length=4)
+    # Bravo's streak of 2 is below the limit of 3, so it must not show.
+    b = make_digest_team("Bravo", 5, streak_type="WIN", streak_length=2)
+    c = make_digest_team("Charlie", 4)
+    d = make_digest_team("Delta", 3, streak_type="LOSS", streak_length=3)
+    league = make_digest_league(scoring_period, [a, b, c, d])
+    recap = [
+        # Alpha wins big; Bravo's projection is missing (-1), which the
+        # over/underachiever code treats specially.
+        make_box(
+            a,
+            b,
+            140.5,
+            90.25,
+            home_bench=12.0,
+            away_bench=4.0,
+            home_projected=120.0,
+            away_projected=-1,
+        ),
+        # Close game with the biggest bench (Delta).
+        make_box(
+            c,
+            d,
+            100.0,
+            101.5,
+            home_bench=7.0,
+            away_bench=31.0,
+            home_projected=110.0,
+            away_projected=95.0,
+        ),
+    ]
+    preview = [make_box(a, c, 0.0, 0.0), make_box(b, d, 0.0, 0.0)]
+
+    def boxes_for(week: int) -> list:
+        return recap if week == scoring_period - 1 else preview
+
+    league.box_scores.side_effect = boxes_for
+    return league
+
+
+class TestDigestExactMessage:
+    """The digest's exact text, so a refactor can't change it by accident.
+    These pin down what the code produced on 28-11-2026, not what is ideal."""
+
+    @pytest.mark.asyncio
+    async def test_regular_week_message_is_unchanged(self, mock_bot, mock_channel):
+        league = make_golden_league(scoring_period=5)  # recaps week 4
+
+        await run_digest(mock_bot, mock_channel, league)
+
+        mock_channel.send.assert_called_once()
+        sent = mock_channel.send.call_args.args[0]
+        assert sent == """**Weekly recap (Week 4):**
+- **Alpha (140.50)** – Bravo (90.25)
+- Charlie (100.00) – **Delta (101.50)**
+
+**Weekly awards:**
+- Nail-biter: Charlie vs Delta (margin 1.50)
+- Top scorer: Alpha with 140.50 points
+- Lowest scorer: Bravo with 90.25 points
+- Best bench: Delta with 31.00 points on the bench
+- Overachiever: Bravo overachieved by 90.25 vs. proj.
+- Underachiever: Charlie underachieved by -10.00 vs. proj.
+
+**Win streaks (3+):**
+- Alpha: 4 wins in a row
+
+**Loss streaks (3+):**
+- Delta: 3 losses in a row
+
+**Next week's games (Week 5):**
+- Charlie (4-10) @ Alpha (6-8)
+- Delta (3-11) @ Bravo (5-9)"""
+
+    @pytest.mark.asyncio
+    async def test_final_week_message_is_unchanged(self, mock_bot, mock_channel):
+        league = make_golden_league(scoring_period=18)  # recaps the final, week 17
+        # Both start with a blank line, like the real sections.
+        ppr = AsyncMock(return_value=["", "**PPR FINAL**", "1. Alpha: 1.000"])
+        streamer = AsyncMock(return_value=["", "**STREAMER OF THE YEAR**"])
+
+        with (
+            patch.object(FantasyReminders, "_ppr_lines", ppr),
+            patch.object(FantasyReminders, "_streamer_lines", streamer),
+        ):
+            await run_digest(mock_bot, mock_channel, league)
+
+        mock_channel.send.assert_called_once()
+        sent = mock_channel.send.call_args.args[0]
+        assert sent == """**Weekly recap (Week 17):**
+- **Alpha (140.50)** – Bravo (90.25)
+- Charlie (100.00) – **Delta (101.50)**
+
+**Weekly awards:**
+- Nail-biter: Charlie vs Delta (margin 1.50)
+- Top scorer: Alpha with 140.50 points
+- Lowest scorer: Bravo with 90.25 points
+- Best bench: Delta with 31.00 points on the bench
+- Overachiever: Bravo overachieved by 90.25 vs. proj.
+- Underachiever: Charlie underachieved by -10.00 vs. proj.
+
+**Win streaks (3+):**
+- Alpha: 4 wins in a row
+
+**Loss streaks (3+):**
+- Delta: 3 losses in a row
+
+========================================
+**The League 2031**
+========================================
+🥇 1. Alpha: 6-8 (1000.00 points)
+🥈 2. Bravo: 5-9 (1000.00 points)
+🥉 3. Charlie: 4-10 (1000.00 points)
+4. Delta: 3-11 (1000.00 points)
+
+**PPR FINAL**
+1. Alpha: 1.000
+
+**STREAMER OF THE YEAR**
+
+Thanks for the season! 🎉"""
 
 
 class TestDigestSeasonEnd:
