@@ -82,6 +82,11 @@ def played_matchups(boxes: list) -> list:
     return [box for box in boxes if box.home_team and box.away_team]
 
 
+def bench_points(lineup: list) -> float:
+    """The points scored by a lineup's bench players."""
+    return sum(p.points for p in lineup if p.slot_position == "BE")
+
+
 class FantasyReminders(commands.Cog):
     """Scheduled fantasy league messages in REMINDER_CHANNEL_ID."""
 
@@ -141,118 +146,12 @@ class FantasyReminders(commands.Cog):
         # The Tuesday after the championship, which it recaps.
         is_final_week = last_week == FANTASY_FINAL_WEEK
 
-        msg = []
-
-        # Recap
-        msg.append(RECAP_HEADER_TEMPLATE.format(week=last_week))
         recap_boxes = played_matchups(
             await asyncio.to_thread(league.box_scores, week=last_week)
         )
-
-        recap_lines = []
-        nailbiter: Optional[Tuple[float, str]] = None
-        highest_scorer: Optional[Tuple[float, str]] = None
-        lowest_scorer: Optional[Tuple[float, str]] = None
-        bench_award: Optional[Tuple[float, str]] = None
-        overachiever: Optional[Tuple[float, str]] = None
-        underachiever: Optional[Tuple[float, str]] = None
-        for box in recap_boxes:
-            home, away = box.home_team, box.away_team
-            hs, ascore = box.home_score, box.away_score
-            if hs > ascore:
-                line = (
-                    f"- **{home.team_name} ({hs:.2f})** – "
-                    f"{away.team_name} ({ascore:.2f})"
-                )
-            elif ascore > hs:
-                line = (
-                    f"- {home.team_name} ({hs:.2f}) – "
-                    f"**{away.team_name} ({ascore:.2f})**"
-                )
-            else:
-                line = (
-                    f"- {home.team_name} ({hs:.2f}) – {away.team_name} ({ascore:.2f})"
-                )
-            recap_lines.append(line)
-            margin = abs(hs - ascore)
-            if nailbiter is None:
-                nailbiter = (
-                    margin,
-                    f"{home.team_name} vs {away.team_name} (margin {margin:.2f})",
-                )
-            elif margin < nailbiter[0]:
-                nailbiter = (
-                    margin,
-                    f"{home.team_name} vs {away.team_name} (margin {margin:.2f})",
-                )
-            for team, score in [(home, hs), (away, ascore)]:
-                summary = SCORE_SUMMARY_TEMPLATE.format(
-                    team=team.team_name, score=score
-                )
-                if highest_scorer is None:
-                    highest_scorer = (score, summary)
-                elif score > highest_scorer[0]:
-                    highest_scorer = (score, summary)
-                if lowest_scorer is None:
-                    lowest_scorer = (score, summary)
-                elif score < lowest_scorer[0]:
-                    lowest_scorer = (score, summary)
-
-            def bench_points(lineup):
-                return sum(p.points for p in lineup if p.slot_position == "BE")
-
-            home_bench = bench_points(box.home_lineup)
-            away_bench = bench_points(box.away_lineup)
-            for team, bench_sum in [(home, home_bench), (away, away_bench)]:
-                bench_summary = BENCH_SUMMARY_TEMPLATE.format(
-                    team=team.team_name, score=bench_sum
-                )
-                if bench_award is None:
-                    bench_award = (bench_sum, bench_summary)
-                elif bench_sum > bench_award[0]:
-                    bench_award = (bench_sum, bench_summary)
-
-            # Over/underachievers vs. projected points
-            for team, actual, projected in [
-                (home, hs, box.home_projected),
-                (away, ascore, box.away_projected),
-            ]:
-                diff = actual - projected if projected not in (None, -1) else actual
-                over_summary = OVERACHIEVER_SUMMARY_TEMPLATE.format(
-                    team=team.team_name, diff=diff
-                )
-                under_summary = UNDERACHIEVER_SUMMARY_TEMPLATE.format(
-                    team=team.team_name, diff=diff
-                )
-                if overachiever is None:
-                    overachiever = (diff, over_summary)
-                elif diff > overachiever[0]:
-                    overachiever = (diff, over_summary)
-                if underachiever is None:
-                    underachiever = (diff, under_summary)
-                elif diff < underachiever[0]:
-                    underachiever = (diff, under_summary)
-
-        if recap_lines:
-            msg += recap_lines
-        else:
-            msg.append(NO_GAMES_RECAP_LABEL)
-
-        # Awards
+        msg = self._results_lines(recap_boxes, last_week)
         msg.append("")
-        msg.append(AWARDS_HEADER_LABEL)
-        if nailbiter is not None:
-            msg.append(f"- {NAILBITER_LABEL}: {nailbiter[1]}")
-        if highest_scorer is not None:
-            msg.append(f"- {TOP_SCORER_LABEL}: {highest_scorer[1]}")
-        if lowest_scorer is not None:
-            msg.append(f"- {LOWEST_SCORER_LABEL}: {lowest_scorer[1]}")
-        if bench_award is not None:
-            msg.append(f"- {BENCH_AWARD_LABEL}: {bench_award[1]}")
-        if overachiever is not None:
-            msg.append(f"- {OVERACHIEVER_LABEL}: {overachiever[1]}")
-        if underachiever is not None:
-            msg.append(f"- {UNDERACHIEVER_LABEL}: {underachiever[1]}")
+        msg += self._award_lines(recap_boxes)
 
         # Streaks of 3+
         msg.append("")
@@ -336,6 +235,117 @@ class FantasyReminders(commands.Cog):
             for chunk in split_message("\n".join(msg)):
                 await channel.send(chunk)
         return True
+
+    def _results_lines(self, boxes: list, week: int) -> list[str]:
+        """The recap header and one line per game, or the no-games line."""
+        lines = [RECAP_HEADER_TEMPLATE.format(week=week)]
+        recap_lines = []
+        for box in boxes:
+            home, away = box.home_team, box.away_team
+            hs, ascore = box.home_score, box.away_score
+            if hs > ascore:
+                line = (
+                    f"- **{home.team_name} ({hs:.2f})** – "
+                    f"{away.team_name} ({ascore:.2f})"
+                )
+            elif ascore > hs:
+                line = (
+                    f"- {home.team_name} ({hs:.2f}) – "
+                    f"**{away.team_name} ({ascore:.2f})**"
+                )
+            else:
+                line = (
+                    f"- {home.team_name} ({hs:.2f}) – {away.team_name} ({ascore:.2f})"
+                )
+            recap_lines.append(line)
+
+        if recap_lines:
+            lines += recap_lines
+        else:
+            lines.append(NO_GAMES_RECAP_LABEL)
+        return lines
+
+    def _award_lines(self, boxes: list) -> list[str]:
+        """The awards header and the week's award winners."""
+        nailbiter: Optional[Tuple[float, str]] = None
+        highest_scorer: Optional[Tuple[float, str]] = None
+        lowest_scorer: Optional[Tuple[float, str]] = None
+        bench_award: Optional[Tuple[float, str]] = None
+        overachiever: Optional[Tuple[float, str]] = None
+        underachiever: Optional[Tuple[float, str]] = None
+        for box in boxes:
+            home, away = box.home_team, box.away_team
+            hs, ascore = box.home_score, box.away_score
+            margin = abs(hs - ascore)
+            if nailbiter is None:
+                nailbiter = (
+                    margin,
+                    f"{home.team_name} vs {away.team_name} (margin {margin:.2f})",
+                )
+            elif margin < nailbiter[0]:
+                nailbiter = (
+                    margin,
+                    f"{home.team_name} vs {away.team_name} (margin {margin:.2f})",
+                )
+            for team, score in [(home, hs), (away, ascore)]:
+                summary = SCORE_SUMMARY_TEMPLATE.format(
+                    team=team.team_name, score=score
+                )
+                if highest_scorer is None:
+                    highest_scorer = (score, summary)
+                elif score > highest_scorer[0]:
+                    highest_scorer = (score, summary)
+                if lowest_scorer is None:
+                    lowest_scorer = (score, summary)
+                elif score < lowest_scorer[0]:
+                    lowest_scorer = (score, summary)
+
+            home_bench = bench_points(box.home_lineup)
+            away_bench = bench_points(box.away_lineup)
+            for team, bench_sum in [(home, home_bench), (away, away_bench)]:
+                bench_summary = BENCH_SUMMARY_TEMPLATE.format(
+                    team=team.team_name, score=bench_sum
+                )
+                if bench_award is None:
+                    bench_award = (bench_sum, bench_summary)
+                elif bench_sum > bench_award[0]:
+                    bench_award = (bench_sum, bench_summary)
+
+            # Over/underachievers vs. projected points
+            for team, actual, projected in [
+                (home, hs, box.home_projected),
+                (away, ascore, box.away_projected),
+            ]:
+                diff = actual - projected if projected not in (None, -1) else actual
+                over_summary = OVERACHIEVER_SUMMARY_TEMPLATE.format(
+                    team=team.team_name, diff=diff
+                )
+                under_summary = UNDERACHIEVER_SUMMARY_TEMPLATE.format(
+                    team=team.team_name, diff=diff
+                )
+                if overachiever is None:
+                    overachiever = (diff, over_summary)
+                elif diff > overachiever[0]:
+                    overachiever = (diff, over_summary)
+                if underachiever is None:
+                    underachiever = (diff, under_summary)
+                elif diff < underachiever[0]:
+                    underachiever = (diff, under_summary)
+
+        lines = [AWARDS_HEADER_LABEL]
+        if nailbiter is not None:
+            lines.append(f"- {NAILBITER_LABEL}: {nailbiter[1]}")
+        if highest_scorer is not None:
+            lines.append(f"- {TOP_SCORER_LABEL}: {highest_scorer[1]}")
+        if lowest_scorer is not None:
+            lines.append(f"- {LOWEST_SCORER_LABEL}: {lowest_scorer[1]}")
+        if bench_award is not None:
+            lines.append(f"- {BENCH_AWARD_LABEL}: {bench_award[1]}")
+        if overachiever is not None:
+            lines.append(f"- {OVERACHIEVER_LABEL}: {overachiever[1]}")
+        if underachiever is not None:
+            lines.append(f"- {UNDERACHIEVER_LABEL}: {underachiever[1]}")
+        return lines
 
     async def _ppr_lines(
         self, league: League, week: int, is_final_week: bool
