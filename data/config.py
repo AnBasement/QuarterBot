@@ -27,3 +27,34 @@ LEAGUE_TIMEZONE = os.getenv("LEAGUE_TIMEZONE", "Europe/Oslo")
 
 # Last week of the ESPN fantasy season, playoffs included.
 FANTASY_FINAL_WEEK = int(os.getenv("FANTASY_FINAL_WEEK", "17"))
+
+# The weekly digest's sections and awards, by name. The settings list which to
+# post, comma-separated, in posting order; the default is all of them.
+DIGEST_SECTION_NAMES = (
+    "results",
+    "awards",
+    "winstreaks",
+    "lossstreaks",
+    "ppr",
+    "preview",
+)
+DIGEST_AWARD_NAMES = (
+    "nailbiter",
+    "topscorer",
+    "lowestscorer",
+    "bench",
+    "overachiever",
+    "underachiever",
+)
+
+
+def name_list(raw: str | None, default: tuple[str, ...]) -> list[str]:
+    """Comma-separated names from a setting, trimmed and lowercased.
+    The default when the setting is missing or holds no names."""
+    names = [name.strip().lower() for name in (raw or "").split(",")]
+    names = [name for name in names if name]
+    return names or list(default)
+
+
+DIGEST_SECTIONS = name_list(os.getenv("DIGEST_SECTIONS"), DIGEST_SECTION_NAMES)
+DIGEST_AWARDS = name_list(os.getenv("DIGEST_AWARDS"), DIGEST_AWARD_NAMES)
