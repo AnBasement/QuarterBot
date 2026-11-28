@@ -153,83 +153,23 @@ class FantasyReminders(commands.Cog):
         msg.append("")
         msg += self._award_lines(recap_boxes)
 
-        # Streaks of 3+
         msg.append("")
-        msg.append(WIN_STREAKS_HEADER_LABEL)
-        streaks = []
-        for team in league.teams:
-            last, run = self._current_streak(team)
-            if run >= 3:
-                streaks.append((team.team_name, last, run))
-        hot = [s for s in streaks if s[1] == "W"]
-        cold = [s for s in streaks if s[1] == "L"]
-        if hot:
-            for name, _, run in hot:
-                msg.append(f"- {WIN_STREAK_LINE_TEMPLATE.format(name=name, run=run)}")
-        else:
-            msg.append(NO_STREAKS_LABEL)
-
+        msg += self._win_streak_lines(league)
         msg.append("")
-        msg.append(LOSS_STREAKS_HEADER_LABEL)
-        if cold:
-            for name, _, run in cold:
-                msg.append(f"- {LOSS_STREAK_LINE_TEMPLATE.format(name=name, run=run)}")
-        else:
-            msg.append(NO_STREAKS_LABEL)
+        msg += self._loss_streak_lines(league)
 
         ppr_lines = await self._ppr_lines(league, last_week, is_final_week)
         if is_final_week:
             msg.append("")
-            msg.append("=" * 40)
-            msg.append(
-                FINAL_STANDINGS_BANNER_TEMPLATE.format(
-                    league_name=LEAGUE_NAME, year=league.year
-                )
-            )
-            msg.append("=" * 40)
-
-            # Final playoff placement (regular-season rank until it's set),
-            # so the champion gets the gold medal, not the best record.
-            standings = league.standings()
-
-            for i, team in enumerate(standings, start=1):
-                medal = ""
-                if i == 1:
-                    medal = "🥇 "
-                elif i == 2:
-                    medal = "🥈 "
-                elif i == 3:
-                    medal = "🥉 "
-
-                msg.append(
-                    STANDINGS_LINE_TEMPLATE.format(
-                        medal=medal,
-                        rank=i,
-                        team=team.team_name,
-                        wins=team.wins,
-                        losses=team.losses,
-                        points=team.points_for,
-                    )
-                )
-
+            msg += self._final_standings_lines(league)
             msg += ppr_lines
             msg += await self._streamer_lines(league)
             msg.append("")
             msg.append(SEASON_END_MESSAGE)
         else:
             msg += ppr_lines
-            # Preview
             msg.append("")
-            msg.append(PREVIEW_HEADER_TEMPLATE.format(week=next_week))
-            preview_boxes = played_matchups(
-                await asyncio.to_thread(league.box_scores, week=next_week)
-            )
-            for box in preview_boxes:
-                home, away = box.home_team, box.away_team
-                msg.append(
-                    f"- {away.team_name} ({away.wins}-{away.losses}) @ "
-                    f"{home.team_name} ({home.wins}-{home.losses})"
-                )
+            msg += await self._preview_lines(league, next_week)
 
         if channel:
             for chunk in split_message("\n".join(msg)):
@@ -345,6 +285,78 @@ class FantasyReminders(commands.Cog):
             lines.append(f"- {OVERACHIEVER_LABEL}: {overachiever[1]}")
         if underachiever is not None:
             lines.append(f"- {UNDERACHIEVER_LABEL}: {underachiever[1]}")
+        return lines
+
+    def _win_streak_lines(self, league: League) -> list[str]:
+        """The win streaks header and every team on a win streak of 3 or more."""
+        lines = [WIN_STREAKS_HEADER_LABEL]
+        for team in league.teams:
+            last, run = self._current_streak(team)
+            if last == "W" and run >= 3:
+                line = WIN_STREAK_LINE_TEMPLATE.format(name=team.team_name, run=run)
+                lines.append(f"- {line}")
+        if len(lines) == 1:
+            lines.append(NO_STREAKS_LABEL)
+        return lines
+
+    def _loss_streak_lines(self, league: League) -> list[str]:
+        """The loss streaks header and every team on a loss streak of 3 or more."""
+        lines = [LOSS_STREAKS_HEADER_LABEL]
+        for team in league.teams:
+            last, run = self._current_streak(team)
+            if last == "L" and run >= 3:
+                line = LOSS_STREAK_LINE_TEMPLATE.format(name=team.team_name, run=run)
+                lines.append(f"- {line}")
+        if len(lines) == 1:
+            lines.append(NO_STREAKS_LABEL)
+        return lines
+
+    def _final_standings_lines(self, league: League) -> list[str]:
+        """The season-end banner and the final standings with medals."""
+        lines = [
+            "=" * 40,
+            FINAL_STANDINGS_BANNER_TEMPLATE.format(
+                league_name=LEAGUE_NAME, year=league.year
+            ),
+            "=" * 40,
+        ]
+        # Final playoff placement (regular-season rank until it's set),
+        # so the champion gets the gold medal, not the best record.
+        standings = league.standings()
+
+        for i, team in enumerate(standings, start=1):
+            medal = ""
+            if i == 1:
+                medal = "🥇 "
+            elif i == 2:
+                medal = "🥈 "
+            elif i == 3:
+                medal = "🥉 "
+
+            lines.append(
+                STANDINGS_LINE_TEMPLATE.format(
+                    medal=medal,
+                    rank=i,
+                    team=team.team_name,
+                    wins=team.wins,
+                    losses=team.losses,
+                    points=team.points_for,
+                )
+            )
+        return lines
+
+    async def _preview_lines(self, league: League, week: int) -> list[str]:
+        """The preview header and next week's games."""
+        lines = [PREVIEW_HEADER_TEMPLATE.format(week=week)]
+        preview_boxes = played_matchups(
+            await asyncio.to_thread(league.box_scores, week=week)
+        )
+        for box in preview_boxes:
+            home, away = box.home_team, box.away_team
+            lines.append(
+                f"- {away.team_name} ({away.wins}-{away.losses}) @ "
+                f"{home.team_name} ({home.wins}-{home.losses})"
+            )
         return lines
 
     async def _ppr_lines(
