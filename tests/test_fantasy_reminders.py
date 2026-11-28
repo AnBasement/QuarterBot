@@ -249,7 +249,7 @@ def make_golden_league(scoring_period: int) -> Mock:
 
 class TestDigestExactMessage:
     """The digest's exact text, so a refactor can't change it by accident.
-    These pin down what the code produced on 28-11-2026, not what is ideal."""
+    The expected texts are what the code produced on 28-11-2026, not what is ideal."""
 
     @pytest.mark.asyncio
     async def test_regular_week_message_is_unchanged(self, mock_bot, mock_channel):
