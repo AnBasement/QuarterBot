@@ -149,27 +149,34 @@ class FantasyReminders(commands.Cog):
         recap_boxes = played_matchups(
             await asyncio.to_thread(league.box_scores, week=last_week)
         )
-        msg = self._results_lines(recap_boxes, last_week)
-        msg.append("")
-        msg += self._award_lines(recap_boxes)
-
-        msg.append("")
-        msg += self._win_streak_lines(league)
-        msg.append("")
-        msg += self._loss_streak_lines(league)
-
+        # PPR comes before the final standings and the preview, as before: it
+        # saves the ranking to the spreadsheet as a side effect.
         ppr_lines = await self._ppr_lines(league, last_week, is_final_week)
+
+        sections: list[list[str]] = [
+            self._results_lines(recap_boxes, last_week),
+            self._award_lines(recap_boxes),
+            self._win_streak_lines(league),
+            self._loss_streak_lines(league),
+        ]
         if is_final_week:
-            msg.append("")
-            msg += self._final_standings_lines(league)
-            msg += ppr_lines
-            msg += await self._streamer_lines(league)
-            msg.append("")
-            msg.append(SEASON_END_MESSAGE)
+            sections += [
+                self._final_standings_lines(league),
+                ppr_lines,
+                await self._streamer_lines(league),
+                [SEASON_END_MESSAGE],
+            ]
         else:
-            msg += ppr_lines
-            msg.append("")
-            msg += await self._preview_lines(league, next_week)
+            sections += [ppr_lines, await self._preview_lines(league, next_week)]
+
+        msg: list[str] = []
+        for lines in sections:
+            if not lines:
+                continue
+            # The PPR and Streamer lines bring their own leading blank line.
+            if msg and lines[0] != "":
+                msg.append("")
+            msg += lines
 
         if channel:
             for chunk in split_message("\n".join(msg)):
