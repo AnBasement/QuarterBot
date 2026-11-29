@@ -270,11 +270,11 @@ class TestDigestExactMessage:
         assert sent == """**Weekly recap (Week 4):**
 - **Alpha (140.50)** – Bravo (90.25)
 - Charlie (100.00) – **Delta (101.50)**
-😬 Nail-biter: Charlie vs Delta (1.50) · 🏆 Top scorer: Alpha (140.50)
-💩 Lowest scorer: Bravo (90.25) · 🪑 Best bench: Delta (31.00)
-📈 Overachiever: Bravo (+90.25) · 📉 Underachiever: Charlie (-10.00)
-🔥 **Win streaks (3+):** Alpha (4)
-🧊 **Loss streaks (3+):** Delta (3)
+Nail-biter: Charlie vs Delta (1.50) · Top scorer: Alpha (140.50)
+Lowest scorer: Bravo (90.25) · Best bench: Delta (31.00)
+Overachiever: Bravo (+90.25) · Underachiever: Charlie (-10.00)
+**Win streaks (3+):** Alpha (4)
+**Loss streaks (3+):** Delta (3)
 **Next week's games (Week 5):**
 - Charlie (4-10) @ Alpha (6-8)
 - Delta (3-11) @ Bravo (5-9)"""
@@ -297,11 +297,11 @@ class TestDigestExactMessage:
         assert sent == """**Weekly recap (Week 17):**
 - **Alpha (140.50)** – Bravo (90.25)
 - Charlie (100.00) – **Delta (101.50)**
-😬 Nail-biter: Charlie vs Delta (1.50) · 🏆 Top scorer: Alpha (140.50)
-💩 Lowest scorer: Bravo (90.25) · 🪑 Best bench: Delta (31.00)
-📈 Overachiever: Bravo (+90.25) · 📉 Underachiever: Charlie (-10.00)
-🔥 **Win streaks (3+):** Alpha (4)
-🧊 **Loss streaks (3+):** Delta (3)
+Nail-biter: Charlie vs Delta (1.50) · Top scorer: Alpha (140.50)
+Lowest scorer: Bravo (90.25) · Best bench: Delta (31.00)
+Overachiever: Bravo (+90.25) · Underachiever: Charlie (-10.00)
+**Win streaks (3+):** Alpha (4)
+**Loss streaks (3+):** Delta (3)
 ========================================
 **The League 2031**
 ========================================
