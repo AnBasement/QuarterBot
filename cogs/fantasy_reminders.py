@@ -24,6 +24,7 @@ from data.config import (
     FANTASY_FINAL_WEEK,
     LEAGUE_NAME,
     DIGEST_SECTIONS,
+    DIGEST_AWARDS,
 )
 from data.discord_ids import load_discord_ids
 from core.decorators import admin_only
@@ -35,8 +36,8 @@ from data.messages import (
     DIGEST_FAILURE_MESSAGE,
     RECAP_HEADER_TEMPLATE,
     NO_GAMES_RECAP_LABEL,
-    AWARDS_HEADER_LABEL,
     NAILBITER_LABEL,
+    NAILBITER_SUMMARY_TEMPLATE,
     TOP_SCORER_LABEL,
     LOWEST_SCORER_LABEL,
     BENCH_AWARD_LABEL,
@@ -49,7 +50,6 @@ from data.messages import (
     STANDINGS_LINE_TEMPLATE,
     WIN_STREAKS_HEADER_LABEL,
     LOSS_STREAKS_HEADER_LABEL,
-    NO_STREAKS_LABEL,
     WIN_STREAK_LINE_TEMPLATE,
     LOSS_STREAK_LINE_TEMPLATE,
     FINAL_STANDINGS_BANNER_TEMPLATE,
@@ -171,12 +171,8 @@ class FantasyReminders(commands.Cog):
 
         msg: list[str] = []
         for lines in sections:
-            if not lines:
-                continue
-            # The PPR and Streamer lines bring their own leading blank line.
-            if msg and lines[0] != "":
-                msg.append("")
-            msg += lines
+            # No blank lines: the bold headers separate the sections.
+            msg += [line for line in lines if line != ""]
 
         if not msg:
             logger.warning("DIGEST_SECTIONS left nothing to post")
@@ -196,9 +192,13 @@ class FantasyReminders(commands.Cog):
         if name == "awards":
             return self._award_lines(boxes)
         if name == "winstreaks":
-            return self._win_streak_lines(league)
+            return self._streak_lines(
+                league, "W", WIN_STREAKS_HEADER_LABEL, WIN_STREAK_LINE_TEMPLATE
+            )
         if name == "lossstreaks":
-            return self._loss_streak_lines(league)
+            return self._streak_lines(
+                league, "L", LOSS_STREAKS_HEADER_LABEL, LOSS_STREAK_LINE_TEMPLATE
+            )
         if name == "ppr":
             # Never asked for in the final week: build_matchup_digest skips it.
             return await self._ppr_lines(league, last_week, False)
@@ -237,7 +237,7 @@ class FantasyReminders(commands.Cog):
         return lines
 
     def _award_lines(self, boxes: list) -> list[str]:
-        """The awards header and the week's award winners."""
+        """The week's award winners, two per line, in DIGEST_AWARDS order."""
         nailbiter: Optional[Tuple[float, str]] = None
         highest_scorer: Optional[Tuple[float, str]] = None
         lowest_scorer: Optional[Tuple[float, str]] = None
@@ -248,16 +248,13 @@ class FantasyReminders(commands.Cog):
             home, away = box.home_team, box.away_team
             hs, ascore = box.home_score, box.away_score
             margin = abs(hs - ascore)
+            nailbiter_summary = NAILBITER_SUMMARY_TEMPLATE.format(
+                home=home.team_name, away=away.team_name, margin=margin
+            )
             if nailbiter is None:
-                nailbiter = (
-                    margin,
-                    f"{home.team_name} vs {away.team_name} (margin {margin:.2f})",
-                )
+                nailbiter = (margin, nailbiter_summary)
             elif margin < nailbiter[0]:
-                nailbiter = (
-                    margin,
-                    f"{home.team_name} vs {away.team_name} (margin {margin:.2f})",
-                )
+                nailbiter = (margin, nailbiter_summary)
             for team, score in [(home, hs), (away, ascore)]:
                 summary = SCORE_SUMMARY_TEMPLATE.format(
                     team=team.team_name, score=score
@@ -303,44 +300,38 @@ class FantasyReminders(commands.Cog):
                 elif diff < underachiever[0]:
                     underachiever = (diff, under_summary)
 
-        lines = [AWARDS_HEADER_LABEL]
-        if nailbiter is not None:
-            lines.append(f"- {NAILBITER_LABEL}: {nailbiter[1]}")
-        if highest_scorer is not None:
-            lines.append(f"- {TOP_SCORER_LABEL}: {highest_scorer[1]}")
-        if lowest_scorer is not None:
-            lines.append(f"- {LOWEST_SCORER_LABEL}: {lowest_scorer[1]}")
-        if bench_award is not None:
-            lines.append(f"- {BENCH_AWARD_LABEL}: {bench_award[1]}")
-        if overachiever is not None:
-            lines.append(f"- {OVERACHIEVER_LABEL}: {overachiever[1]}")
-        if underachiever is not None:
-            lines.append(f"- {UNDERACHIEVER_LABEL}: {underachiever[1]}")
-        return lines
+        winners = {
+            "nailbiter": (NAILBITER_LABEL, nailbiter),
+            "topscorer": (TOP_SCORER_LABEL, highest_scorer),
+            "lowestscorer": (LOWEST_SCORER_LABEL, lowest_scorer),
+            "bench": (BENCH_AWARD_LABEL, bench_award),
+            "overachiever": (OVERACHIEVER_LABEL, overachiever),
+            "underachiever": (UNDERACHIEVER_LABEL, underachiever),
+        }
+        awards = []
+        for name in DIGEST_AWARDS:
+            if name not in winners:
+                logger.warning("Unknown award %r in DIGEST_AWARDS, skipped", name)
+                continue
+            label, best = winners[name]
+            if best is not None:
+                awards.append(f"{label}: {best[1]}")
+        # Two awards per line: items 0 and 1, then 2 and 3, and so on.
+        return [" · ".join(awards[i : i + 2]) for i in range(0, len(awards), 2)]
 
-    def _win_streak_lines(self, league: League) -> list[str]:
-        """The win streaks header and every team on a win streak of 3 or more."""
-        lines = [WIN_STREAKS_HEADER_LABEL]
+    def _streak_lines(
+        self, league: League, kind: str, header: str, template: str
+    ) -> list[str]:
+        """One line with every team on a streak of 3 or more of kind "W" or
+        "L", or no line at all when nobody is."""
+        parts = []
         for team in league.teams:
             last, run = self._current_streak(team)
-            if last == "W" and run >= 3:
-                line = WIN_STREAK_LINE_TEMPLATE.format(name=team.team_name, run=run)
-                lines.append(f"- {line}")
-        if len(lines) == 1:
-            lines.append(NO_STREAKS_LABEL)
-        return lines
-
-    def _loss_streak_lines(self, league: League) -> list[str]:
-        """The loss streaks header and every team on a loss streak of 3 or more."""
-        lines = [LOSS_STREAKS_HEADER_LABEL]
-        for team in league.teams:
-            last, run = self._current_streak(team)
-            if last == "L" and run >= 3:
-                line = LOSS_STREAK_LINE_TEMPLATE.format(name=team.team_name, run=run)
-                lines.append(f"- {line}")
-        if len(lines) == 1:
-            lines.append(NO_STREAKS_LABEL)
-        return lines
+            if last == kind and run >= 3:
+                parts.append(template.format(name=team.team_name, run=run))
+        if not parts:
+            return []
+        return [f"{header} {', '.join(parts)}"]
 
     def _final_standings_lines(self, league: League) -> list[str]:
         """The season-end banner and the final standings with medals."""

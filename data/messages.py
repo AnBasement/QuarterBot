@@ -126,42 +126,37 @@ RECAP_HEADER_TEMPLATE = _message(
     "RECAP_HEADER_TEMPLATE", "**Weekly recap (Week {week}):**"
 )
 NO_GAMES_RECAP_LABEL = _message("NO_GAMES_RECAP_LABEL", "- No games to recap.")
-AWARDS_HEADER_LABEL = _message("AWARDS_HEADER_LABEL", "**Weekly awards:**")
 
-# Award values, e.g. "Team X with 142.30 points"
-SCORE_SUMMARY_TEMPLATE = _message(
-    "SCORE_SUMMARY_TEMPLATE", "{team} with {score:.2f} points"
-)
-BENCH_SUMMARY_TEMPLATE = _message(
-    "BENCH_SUMMARY_TEMPLATE", "{team} with {score:.2f} points on the bench"
-)
+# Award values, e.g. "Team X (142.30)"
+SCORE_SUMMARY_TEMPLATE = _message("SCORE_SUMMARY_TEMPLATE", "{team} ({score:.2f})")
+BENCH_SUMMARY_TEMPLATE = _message("BENCH_SUMMARY_TEMPLATE", "{team} ({score:.2f})")
 OVERACHIEVER_SUMMARY_TEMPLATE = _message(
-    "OVERACHIEVER_SUMMARY_TEMPLATE", "{team} overachieved by {diff:.2f} vs. proj."
+    "OVERACHIEVER_SUMMARY_TEMPLATE", "{team} ({diff:+.2f})"
 )
 UNDERACHIEVER_SUMMARY_TEMPLATE = _message(
-    "UNDERACHIEVER_SUMMARY_TEMPLATE", "{team} underachieved by {diff:.2f} vs. proj."
+    "UNDERACHIEVER_SUMMARY_TEMPLATE", "{team} ({diff:+.2f})"
+)
+NAILBITER_SUMMARY_TEMPLATE = _message(
+    "NAILBITER_SUMMARY_TEMPLATE", "{home} vs {away} ({margin:.2f})"
 )
 STANDINGS_LINE_TEMPLATE = _message(
     "STANDINGS_LINE_TEMPLATE",
     "{medal}{rank}. {team}: {wins}-{losses} ({points:.2f} points)",
 )
-NAILBITER_LABEL = _message("NAILBITER_LABEL", "Nail-biter")
-TOP_SCORER_LABEL = _message("TOP_SCORER_LABEL", "Top scorer")
-LOWEST_SCORER_LABEL = _message("LOWEST_SCORER_LABEL", "Lowest scorer")
-BENCH_AWARD_LABEL = _message("BENCH_AWARD_LABEL", "Best bench")
-OVERACHIEVER_LABEL = _message("OVERACHIEVER_LABEL", "Overachiever")
-UNDERACHIEVER_LABEL = _message("UNDERACHIEVER_LABEL", "Underachiever")
-WIN_STREAKS_HEADER_LABEL = _message("WIN_STREAKS_HEADER_LABEL", "**Win streaks (3+):**")
+NAILBITER_LABEL = _message("NAILBITER_LABEL", "\U0001f62c Nail-biter")
+TOP_SCORER_LABEL = _message("TOP_SCORER_LABEL", "\U0001f3c6 Top scorer")
+LOWEST_SCORER_LABEL = _message("LOWEST_SCORER_LABEL", "\U0001f4a9 Lowest scorer")
+BENCH_AWARD_LABEL = _message("BENCH_AWARD_LABEL", "\U0001fa91 Best bench")
+OVERACHIEVER_LABEL = _message("OVERACHIEVER_LABEL", "\U0001f4c8 Overachiever")
+UNDERACHIEVER_LABEL = _message("UNDERACHIEVER_LABEL", "\U0001f4c9 Underachiever")
+WIN_STREAKS_HEADER_LABEL = _message(
+    "WIN_STREAKS_HEADER_LABEL", "\U0001f525 **Win streaks (3+):**"
+)
 LOSS_STREAKS_HEADER_LABEL = _message(
-    "LOSS_STREAKS_HEADER_LABEL", "**Loss streaks (3+):**"
+    "LOSS_STREAKS_HEADER_LABEL", "\U0001f9ca **Loss streaks (3+):**"
 )
-NO_STREAKS_LABEL = _message("NO_STREAKS_LABEL", "- None")
-WIN_STREAK_LINE_TEMPLATE = _message(
-    "WIN_STREAK_LINE_TEMPLATE", "{name}: {run} wins in a row"
-)
-LOSS_STREAK_LINE_TEMPLATE = _message(
-    "LOSS_STREAK_LINE_TEMPLATE", "{name}: {run} losses in a row"
-)
+WIN_STREAK_LINE_TEMPLATE = _message("WIN_STREAK_LINE_TEMPLATE", "{name} ({run})")
+LOSS_STREAK_LINE_TEMPLATE = _message("LOSS_STREAK_LINE_TEMPLATE", "{name} ({run})")
 FINAL_STANDINGS_BANNER_TEMPLATE = _message(
     "FINAL_STANDINGS_BANNER_TEMPLATE", "**{league_name} {year}**"
 )

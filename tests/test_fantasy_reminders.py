@@ -12,9 +12,17 @@ from cogs.ppr import PPR
 from cogs.streamer import Streamer
 from core.errors import PPRFetchError, StreamerFetchError
 from data.messages import (
+    BENCH_AWARD_LABEL,
     LOSS_STREAKS_HEADER_LABEL,
+    LOWEST_SCORER_LABEL,
+    NAILBITER_LABEL,
+    NO_GAMES_RECAP_LABEL,
+    OVERACHIEVER_LABEL,
     SEASON_END_MESSAGE,
+    TOP_SCORER_LABEL,
+    UNDERACHIEVER_LABEL,
     WAIVER_REMINDER_MESSAGE,
+    WIN_STREAKS_HEADER_LABEL,
 )
 
 
@@ -249,7 +257,7 @@ def make_golden_league(scoring_period: int) -> Mock:
 
 class TestDigestExactMessage:
     """The digest's exact text, so a refactor can't change it by accident.
-    The expected texts are what the code produced on 28-11-2026, not what is ideal."""
+    The expected texts are the layout from 29-11-2026."""
 
     @pytest.mark.asyncio
     async def test_regular_week_message_is_unchanged(self, mock_bot, mock_channel):
@@ -262,21 +270,11 @@ class TestDigestExactMessage:
         assert sent == """**Weekly recap (Week 4):**
 - **Alpha (140.50)** – Bravo (90.25)
 - Charlie (100.00) – **Delta (101.50)**
-
-**Weekly awards:**
-- Nail-biter: Charlie vs Delta (margin 1.50)
-- Top scorer: Alpha with 140.50 points
-- Lowest scorer: Bravo with 90.25 points
-- Best bench: Delta with 31.00 points on the bench
-- Overachiever: Bravo overachieved by 90.25 vs. proj.
-- Underachiever: Charlie underachieved by -10.00 vs. proj.
-
-**Win streaks (3+):**
-- Alpha: 4 wins in a row
-
-**Loss streaks (3+):**
-- Delta: 3 losses in a row
-
+😬 Nail-biter: Charlie vs Delta (1.50) · 🏆 Top scorer: Alpha (140.50)
+💩 Lowest scorer: Bravo (90.25) · 🪑 Best bench: Delta (31.00)
+📈 Overachiever: Bravo (+90.25) · 📉 Underachiever: Charlie (-10.00)
+🔥 **Win streaks (3+):** Alpha (4)
+🧊 **Loss streaks (3+):** Delta (3)
 **Next week's games (Week 5):**
 - Charlie (4-10) @ Alpha (6-8)
 - Delta (3-11) @ Bravo (5-9)"""
@@ -284,7 +282,7 @@ class TestDigestExactMessage:
     @pytest.mark.asyncio
     async def test_final_week_message_is_unchanged(self, mock_bot, mock_channel):
         league = make_golden_league(scoring_period=18)  # recaps the final, week 17
-        # Both start with a blank line, like the real sections.
+        # Both start with a blank line, like the real sections; the digest drops it.
         ppr = AsyncMock(return_value=["", "**PPR FINAL**", "1. Alpha: 1.000"])
         streamer = AsyncMock(return_value=["", "**STREAMER OF THE YEAR**"])
 
@@ -299,21 +297,11 @@ class TestDigestExactMessage:
         assert sent == """**Weekly recap (Week 17):**
 - **Alpha (140.50)** – Bravo (90.25)
 - Charlie (100.00) – **Delta (101.50)**
-
-**Weekly awards:**
-- Nail-biter: Charlie vs Delta (margin 1.50)
-- Top scorer: Alpha with 140.50 points
-- Lowest scorer: Bravo with 90.25 points
-- Best bench: Delta with 31.00 points on the bench
-- Overachiever: Bravo overachieved by 90.25 vs. proj.
-- Underachiever: Charlie underachieved by -10.00 vs. proj.
-
-**Win streaks (3+):**
-- Alpha: 4 wins in a row
-
-**Loss streaks (3+):**
-- Delta: 3 losses in a row
-
+😬 Nail-biter: Charlie vs Delta (1.50) · 🏆 Top scorer: Alpha (140.50)
+💩 Lowest scorer: Bravo (90.25) · 🪑 Best bench: Delta (31.00)
+📈 Overachiever: Bravo (+90.25) · 📉 Underachiever: Charlie (-10.00)
+🔥 **Win streaks (3+):** Alpha (4)
+🧊 **Loss streaks (3+):** Delta (3)
 ========================================
 **The League 2031**
 ========================================
@@ -321,12 +309,9 @@ class TestDigestExactMessage:
 🥈 2. Bravo: 5-9 (1000.00 points)
 🥉 3. Charlie: 4-10 (1000.00 points)
 4. Delta: 3-11 (1000.00 points)
-
 **PPR FINAL**
 1. Alpha: 1.000
-
 **STREAMER OF THE YEAR**
-
 Thanks for the season! 🎉"""
 
 
@@ -440,6 +425,137 @@ class TestDigestSections:
         assert posted is False
         mock_channel.send.assert_not_called()
         assert "left nothing to post" in caplog.text
+
+
+class TestDigestAwards:
+    """DIGEST_AWARDS chooses the weekly awards and their order. Like
+    DIGEST_SECTIONS, the tests patch the cog's copy of the setting."""
+
+    @pytest.mark.asyncio
+    async def test_a_left_out_award_is_not_posted(
+        self, mock_bot, mock_channel, monkeypatch
+    ):
+        monkeypatch.setattr(
+            "cogs.fantasy_reminders.DIGEST_AWARDS",
+            ["nailbiter", "topscorer", "lowestscorer", "overachiever", "underachiever"],
+        )
+        league = make_golden_league(scoring_period=5)
+
+        await run_digest(mock_bot, mock_channel, league)
+
+        sent = mock_channel.send.call_args.args[0]
+        assert BENCH_AWARD_LABEL not in sent
+        assert TOP_SCORER_LABEL in sent
+
+    @pytest.mark.asyncio
+    async def test_awards_follow_the_setting_order(
+        self, mock_bot, mock_channel, monkeypatch
+    ):
+        monkeypatch.setattr(
+            "cogs.fantasy_reminders.DIGEST_AWARDS", ["underachiever", "nailbiter"]
+        )
+        league = make_golden_league(scoring_period=5)
+
+        await run_digest(mock_bot, mock_channel, league)
+
+        sent = mock_channel.send.call_args.args[0]
+        assert sent.index(UNDERACHIEVER_LABEL) < sent.index(NAILBITER_LABEL)
+        assert TOP_SCORER_LABEL not in sent
+
+    @pytest.mark.asyncio
+    async def test_an_unknown_award_is_logged_and_skipped(
+        self, mock_bot, mock_channel, monkeypatch, caplog
+    ):
+        monkeypatch.setattr(
+            "cogs.fantasy_reminders.DIGEST_AWARDS", ["topscorer", "mvp"]
+        )
+        league = make_golden_league(scoring_period=5)
+
+        await run_digest(mock_bot, mock_channel, league)
+
+        sent = mock_channel.send.call_args.args[0]
+        assert TOP_SCORER_LABEL in sent
+        assert "mvp" in caplog.text
+
+
+class TestDigestLayout:
+    """The short layout: no blank lines, awards two per line, and a streak
+    line only when someone has a streak."""
+
+    AWARD_LABELS = [
+        NAILBITER_LABEL,
+        TOP_SCORER_LABEL,
+        LOWEST_SCORER_LABEL,
+        BENCH_AWARD_LABEL,
+        OVERACHIEVER_LABEL,
+        UNDERACHIEVER_LABEL,
+    ]
+
+    @pytest.mark.asyncio
+    async def test_no_blank_lines(self, mock_bot, mock_channel):
+        league = make_golden_league(scoring_period=5)
+        # The real PPR section starts with a blank line; the digest drops it.
+        ppr = AsyncMock(return_value=["", "**PPR WEEKLY**", "1. Alpha: 1.000"])
+
+        with patch.object(FantasyReminders, "_ppr_lines", ppr):
+            await run_digest(mock_bot, mock_channel, league)
+
+        sent = mock_channel.send.call_args.args[0]
+        assert "**PPR WEEKLY**" in sent
+        assert "\n\n" not in sent
+
+    @pytest.mark.asyncio
+    async def test_a_streak_section_without_streaks_is_left_out(
+        self, mock_bot, mock_channel
+    ):
+        teams = [make_digest_team("A", 7), make_digest_team("B", 7)]
+        league = make_digest_league(5, teams)
+
+        await run_digest(mock_bot, mock_channel, league)
+
+        sent = mock_channel.send.call_args.args[0]
+        assert WIN_STREAKS_HEADER_LABEL not in sent
+        assert LOSS_STREAKS_HEADER_LABEL not in sent
+
+    @pytest.mark.asyncio
+    async def test_five_awards_make_three_lines(
+        self, mock_bot, mock_channel, monkeypatch
+    ):
+        monkeypatch.setattr(
+            "cogs.fantasy_reminders.DIGEST_AWARDS",
+            ["nailbiter", "topscorer", "lowestscorer", "overachiever", "underachiever"],
+        )
+        league = make_golden_league(scoring_period=5)
+
+        await run_digest(mock_bot, mock_channel, league)
+
+        sent = mock_channel.send.call_args.args[0]
+        award_lines = [
+            line
+            for line in sent.split("\n")
+            if any(label in line for label in self.AWARD_LABELS)
+        ]
+        assert len(award_lines) == 3
+        assert NAILBITER_LABEL in award_lines[0] and TOP_SCORER_LABEL in award_lines[0]
+        assert LOWEST_SCORER_LABEL not in award_lines[0]
+        assert LOWEST_SCORER_LABEL in award_lines[1]
+        assert OVERACHIEVER_LABEL in award_lines[1]
+        assert award_lines[2].startswith(UNDERACHIEVER_LABEL)
+        assert " · " not in award_lines[2]
+
+    @pytest.mark.asyncio
+    async def test_a_week_without_games_has_no_award_lines(
+        self, mock_bot, mock_channel
+    ):
+        league = make_golden_league(scoring_period=5)
+        league.box_scores.side_effect = lambda week: []
+
+        await run_digest(mock_bot, mock_channel, league)
+
+        sent = mock_channel.send.call_args.args[0]
+        assert NO_GAMES_RECAP_LABEL in sent
+        for label in self.AWARD_LABELS:
+            assert label not in sent
 
 
 class TestDigestSeasonEnd:
@@ -841,7 +957,7 @@ class TestPprInTheRecap:
         await cog.build_matchup_digest(mock_channel, league)
 
         text = self.sent_text(mock_channel)
-        assert text.index(LOSS_STREAKS_HEADER_LABEL) < text.index("**PPR WEEKLY**")
+        assert text.index("Weekly recap") < text.index("**PPR WEEKLY**")
         assert text.index("**PPR WEEKLY**") < text.index("Week 6")  # the preview
         ppr.recap_section.assert_awaited_once_with(league, 5)
 
