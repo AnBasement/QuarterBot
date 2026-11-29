@@ -255,6 +255,18 @@ def make_golden_league(scoring_period: int) -> Mock:
     return league
 
 
+# Every award's label: the awards section has no header any more, so a test
+# that awards are left out has to look for the awards themselves.
+AWARD_LABELS = [
+    NAILBITER_LABEL,
+    TOP_SCORER_LABEL,
+    LOWEST_SCORER_LABEL,
+    BENCH_AWARD_LABEL,
+    OVERACHIEVER_LABEL,
+    UNDERACHIEVER_LABEL,
+]
+
+
 class TestDigestExactMessage:
     """The digest's exact text, so a refactor can't change it by accident.
     The expected texts are the layout from 29-11-2026."""
@@ -334,7 +346,7 @@ class TestDigestSections:
         assert sent.index("Next week's games (Week 5)") < sent.index(
             "Weekly recap (Week 4)"
         )
-        assert "Weekly awards" not in sent
+        assert not any(label in sent for label in AWARD_LABELS)
 
     @pytest.mark.asyncio
     async def test_a_left_out_section_is_not_posted(
@@ -349,7 +361,7 @@ class TestDigestSections:
         await run_digest(mock_bot, mock_channel, league)
 
         sent = mock_channel.send.call_args.args[0]
-        assert "Weekly awards" not in sent
+        assert not any(label in sent for label in AWARD_LABELS)
         assert "Weekly recap (Week 4)" in sent
         assert "Win streaks" in sent
         assert "Next week's games (Week 5)" in sent
@@ -482,15 +494,6 @@ class TestDigestLayout:
     """The short layout: no blank lines, awards two per line, and a streak
     line only when someone has a streak."""
 
-    AWARD_LABELS = [
-        NAILBITER_LABEL,
-        TOP_SCORER_LABEL,
-        LOWEST_SCORER_LABEL,
-        BENCH_AWARD_LABEL,
-        OVERACHIEVER_LABEL,
-        UNDERACHIEVER_LABEL,
-    ]
-
     @pytest.mark.asyncio
     async def test_no_blank_lines(self, mock_bot, mock_channel):
         league = make_golden_league(scoring_period=5)
@@ -533,7 +536,7 @@ class TestDigestLayout:
         award_lines = [
             line
             for line in sent.split("\n")
-            if any(label in line for label in self.AWARD_LABELS)
+            if any(label in line for label in AWARD_LABELS)
         ]
         assert len(award_lines) == 3
         assert NAILBITER_LABEL in award_lines[0] and TOP_SCORER_LABEL in award_lines[0]
@@ -554,7 +557,7 @@ class TestDigestLayout:
 
         sent = mock_channel.send.call_args.args[0]
         assert NO_GAMES_RECAP_LABEL in sent
-        for label in self.AWARD_LABELS:
+        for label in AWARD_LABELS:
             assert label not in sent
 
 
@@ -1177,3 +1180,16 @@ class TestDigestCommand:
 
         mock_channel.send.assert_not_called()
         assert "Nothing to post" in ctx.send.call_args.args[0]
+
+    @pytest.mark.asyncio
+    async def test_an_empty_section_choice_is_named_as_a_reason(
+        self, mock_bot, mock_channel, monkeypatch
+    ):
+        """Mid-season with only an empty section chosen, the reply mustn't
+        claim the season is over or hasn't started."""
+        monkeypatch.setattr("cogs.fantasy_reminders.DIGEST_SECTIONS", ["winstreaks"])
+        league = make_digest_league(6, [make_digest_team("A", 3)])
+        ctx = await self.run(mock_bot, mock_channel, league=league)
+
+        mock_channel.send.assert_not_called()
+        assert "DIGEST_SECTIONS" in ctx.send.call_args.args[0]

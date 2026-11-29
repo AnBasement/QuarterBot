@@ -480,7 +480,8 @@ class FantasyReminders(commands.Cog):
             await ctx.send(f"Posted the digest in <#{REMINDER_CHANNEL_ID}>.")
         else:
             await ctx.send(
-                "Nothing to post: no week has been played yet, or the season is over."
+                "Nothing to post: no week has been played yet, the season is over, "
+                "or `DIGEST_SECTIONS` left nothing to show. The log says which."
             )
 
     async def reminder_scheduler(self) -> None:
