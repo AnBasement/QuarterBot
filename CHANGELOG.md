@@ -8,6 +8,13 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and th
 
 ### Added
 - `!streamer` posts the Best Streamer ranking: which manager is getting the most out of streaming D/ST, K, TE and QB, measured in points over the waiver wire, with the best pickup and the best streaming week. Anyone can run it and it counts the weeks played so far. The season-end recap also announces the Streamer of the Year after the final PPR: the winner, places 2 and 3, the best pickup and a pointer to `!streamer`. It has eight new message settings (`STREAMER_*`, see `.env.example`). `!streamer 2024` shows an earlier season (tested on 2020 and later)
+- `DIGEST_SECTIONS` chooses which parts of the weekly recap are posted, and in which order (`results`, `awards`, `winstreaks`, `lossstreaks`, `ppr`, `preview`; default all). The season-end recap always adds its final standings, PPR and Streamer of the Year
+- `DIGEST_AWARDS` chooses which weekly awards are posted, and in which order (`nailbiter`, `topscorer`, `lowestscorer`, `bench`, `overachiever`, `underachiever`; default all)
+- `NAILBITER_SUMMARY_TEMPLATE` makes the nail-biter text configurable
+
+### Changed
+- The weekly recap is shorter: no blank lines between the sections, the awards two per line with an emoji and no header, and each streak section on one line, left out when nobody has a streak of three or more. The default award, summary and streak texts are shorter to match; instances that set their own keep them
+- `AWARDS_HEADER_LABEL` and `NO_STREAKS_LABEL` are no longer used, since the recap has no awards header and no "None" lines
 
 ## [1.4.0] - 03-11-2026
 
