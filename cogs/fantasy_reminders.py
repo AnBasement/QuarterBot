@@ -462,7 +462,9 @@ class FantasyReminders(commands.Cog):
     @admin_only()
     async def digest(self, ctx: commands.Context) -> None:
         """Posts the weekly matchup digest in the reminder channel, for when the
-        Tuesday one failed. Safe to run once: it saves the PPR ranking again."""
+        Tuesday one failed. Safe to run once: it saves the PPR ranking again.
+        Confirms in the channel it was run in, unless that is the reminder
+        channel."""
         channel = get_text_channel(self.bot, REMINDER_CHANNEL_ID)
         if channel is None:
             await ctx.send(
@@ -477,7 +479,9 @@ class FantasyReminders(commands.Cog):
             await ctx.send(f"ESPN failed, nothing was posted: {exc}")
             return
         if posted:
-            await ctx.send(f"Posted the digest in <#{REMINDER_CHANNEL_ID}>.")
+            # Run in the reminder channel, the digest itself shows it worked.
+            if ctx.channel.id != REMINDER_CHANNEL_ID:
+                await ctx.send(f"Posted the digest in <#{REMINDER_CHANNEL_ID}>.")
         else:
             await ctx.send(
                 "Nothing to post: no week has been played yet, the season is over, "

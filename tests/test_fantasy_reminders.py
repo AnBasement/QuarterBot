@@ -10,6 +10,7 @@ import requests
 from cogs.fantasy_reminders import FantasyReminders, setup
 from cogs.ppr import PPR
 from cogs.streamer import Streamer
+from data.channel_ids import ADMIN_CHANNEL_ID, REMINDER_CHANNEL_ID
 from core.errors import PPRFetchError, StreamerFetchError
 from data.messages import (
     BENCH_AWARD_LABEL,
@@ -1125,11 +1126,20 @@ class TestStreamerInTheRecap:
 class TestDigestCommand:
     """!digest posts the digest by hand, in the reminder channel."""
 
-    async def run(self, mock_bot, mock_channel, league=None, league_error=None):
+    async def run(
+        self,
+        mock_bot,
+        mock_channel,
+        league=None,
+        league_error=None,
+        run_in=ADMIN_CHANNEL_ID,
+    ):
+        """Runs !digest as if typed in the channel with ID `run_in`."""
         with patch.object(FantasyReminders, "reminder_scheduler", return_value=None):
             cog = FantasyReminders(mock_bot)
         ctx = Mock()
         ctx.send = AsyncMock()
+        ctx.channel.id = run_in
         with (
             patch("cogs.fantasy_reminders.get_text_channel", return_value=mock_channel),
             patch(
@@ -1148,6 +1158,37 @@ class TestDigestCommand:
 
         assert mock_channel.send.called
         ctx.send.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_confirms_when_run_in_another_channel(self, mock_bot, mock_channel):
+        league = make_digest_league(9, [make_digest_team("A", 10)])
+        ctx = await self.run(mock_bot, mock_channel, league=league)
+
+        assert "Posted the digest" in ctx.send.call_args.args[0]
+
+    @pytest.mark.asyncio
+    async def test_no_confirmation_when_run_in_the_reminder_channel(
+        self, mock_bot, mock_channel
+    ):
+        """The league sees the digest there; a confirmation under it is noise."""
+        league = make_digest_league(9, [make_digest_team("A", 10)])
+        ctx = await self.run(
+            mock_bot, mock_channel, league=league, run_in=REMINDER_CHANNEL_ID
+        )
+
+        assert mock_channel.send.called
+        ctx.send.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_nothing_to_post_is_still_said_in_the_reminder_channel(
+        self, mock_bot, mock_channel
+    ):
+        league = make_digest_league(1, [make_digest_team("A", 10)])
+        ctx = await self.run(
+            mock_bot, mock_channel, league=league, run_in=REMINDER_CHANNEL_ID
+        )
+
+        assert "Nothing to post" in ctx.send.call_args.args[0]
 
     @pytest.mark.asyncio
     async def test_espn_failure_tells_the_admin_and_posts_nothing(
