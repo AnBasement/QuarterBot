@@ -19,7 +19,12 @@ from espn_api.requests.espn_requests import (
 )
 from discord.ext.commands import Bot
 from data.channel_ids import REMINDER_CHANNEL_ID, ADMIN_CHANNEL_ID
-from data.config import LEAGUE_TIMEZONE, FANTASY_FINAL_WEEK, LEAGUE_NAME
+from data.config import (
+    LEAGUE_TIMEZONE,
+    FANTASY_FINAL_WEEK,
+    LEAGUE_NAME,
+    DIGEST_SECTIONS,
+)
 from data.discord_ids import load_discord_ids
 from core.decorators import admin_only
 from core.utils.espn_helpers import ESPN_ERRORS, get_league
@@ -149,25 +154,20 @@ class FantasyReminders(commands.Cog):
         recap_boxes = played_matchups(
             await asyncio.to_thread(league.box_scores, week=last_week)
         )
-        # PPR comes before the final standings and the preview, as before: it
-        # saves the ranking to the spreadsheet as a side effect.
-        ppr_lines = await self._ppr_lines(league, last_week, is_final_week)
-
-        sections: list[list[str]] = [
-            self._results_lines(recap_boxes, last_week),
-            self._award_lines(recap_boxes),
-            self._win_streak_lines(league),
-            self._loss_streak_lines(league),
-        ]
+        sections: list[list[str]] = []
+        for name in DIGEST_SECTIONS:
+            if is_final_week and name in ("ppr", "preview"):
+                continue  # the season-end parts below take their place
+            sections.append(
+                await self._section(name, league, recap_boxes, last_week, next_week)
+            )
         if is_final_week:
             sections += [
                 self._final_standings_lines(league),
-                ppr_lines,
+                await self._ppr_lines(league, last_week, is_final_week),
                 await self._streamer_lines(league),
                 [SEASON_END_MESSAGE],
             ]
-        else:
-            sections += [ppr_lines, await self._preview_lines(league, next_week)]
 
         msg: list[str] = []
         for lines in sections:
@@ -178,10 +178,34 @@ class FantasyReminders(commands.Cog):
                 msg.append("")
             msg += lines
 
+        if not msg:
+            logger.warning("DIGEST_SECTIONS left nothing to post")
+            return False
+
         if channel:
             for chunk in split_message("\n".join(msg)):
                 await channel.send(chunk)
         return True
+
+    async def _section(
+        self, name: str, league: League, boxes: list, last_week: int, next_week: int
+    ) -> list[str]:
+        """The lines of one digest section, by its DIGEST_SECTIONS name."""
+        if name == "results":
+            return self._results_lines(boxes, last_week)
+        if name == "awards":
+            return self._award_lines(boxes)
+        if name == "winstreaks":
+            return self._win_streak_lines(league)
+        if name == "lossstreaks":
+            return self._loss_streak_lines(league)
+        if name == "ppr":
+            # Never asked for in the final week: build_matchup_digest skips it.
+            return await self._ppr_lines(league, last_week, False)
+        if name == "preview":
+            return await self._preview_lines(league, next_week)
+        logger.warning("Unknown digest section %r in DIGEST_SECTIONS, skipped", name)
+        return []
 
     def _results_lines(self, boxes: list, week: int) -> list[str]:
         """The recap header and one line per game, or the no-games line."""

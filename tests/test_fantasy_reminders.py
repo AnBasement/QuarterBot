@@ -170,10 +170,10 @@ def make_digest_league(scoring_period: int, teams: list) -> Mock:
     return league
 
 
-async def run_digest(mock_bot, mock_channel, league) -> None:
+async def run_digest(mock_bot, mock_channel, league) -> bool:
     with patch.object(FantasyReminders, "reminder_scheduler", return_value=None):
         cog = FantasyReminders(mock_bot)
-    await cog.build_matchup_digest(mock_channel, league)
+    return await cog.build_matchup_digest(mock_channel, league)
 
 
 def make_player(points: float, slot: str) -> Mock:
@@ -328,6 +328,118 @@ class TestDigestExactMessage:
 **STREAMER OF THE YEAR**
 
 Thanks for the season! 🎉"""
+
+
+class TestDigestSections:
+    """DIGEST_SECTIONS chooses the digest's sections and their order. The cog
+    imported the setting by name, so the tests patch the cog's copy."""
+
+    @pytest.mark.asyncio
+    async def test_sections_follow_the_setting_order(
+        self, mock_bot, mock_channel, monkeypatch
+    ):
+        monkeypatch.setattr(
+            "cogs.fantasy_reminders.DIGEST_SECTIONS", ["preview", "results"]
+        )
+        league = make_golden_league(scoring_period=5)
+
+        await run_digest(mock_bot, mock_channel, league)
+
+        sent = mock_channel.send.call_args.args[0]
+        assert sent.index("Next week's games (Week 5)") < sent.index(
+            "Weekly recap (Week 4)"
+        )
+        assert "Weekly awards" not in sent
+
+    @pytest.mark.asyncio
+    async def test_a_left_out_section_is_not_posted(
+        self, mock_bot, mock_channel, monkeypatch
+    ):
+        monkeypatch.setattr(
+            "cogs.fantasy_reminders.DIGEST_SECTIONS",
+            ["results", "winstreaks", "lossstreaks", "ppr", "preview"],
+        )
+        league = make_golden_league(scoring_period=5)
+
+        await run_digest(mock_bot, mock_channel, league)
+
+        sent = mock_channel.send.call_args.args[0]
+        assert "Weekly awards" not in sent
+        assert "Weekly recap (Week 4)" in sent
+        assert "Win streaks" in sent
+        assert "Next week's games (Week 5)" in sent
+
+    @pytest.mark.asyncio
+    async def test_an_unknown_section_is_logged_and_skipped(
+        self, mock_bot, mock_channel, monkeypatch, caplog
+    ):
+        monkeypatch.setattr(
+            "cogs.fantasy_reminders.DIGEST_SECTIONS", ["results", "resultz"]
+        )
+        league = make_golden_league(scoring_period=5)
+
+        await run_digest(mock_bot, mock_channel, league)
+
+        sent = mock_channel.send.call_args.args[0]
+        assert sent.startswith("**Weekly recap (Week 4):**")
+        assert "resultz" in caplog.text
+
+    @pytest.mark.asyncio
+    async def test_without_ppr_in_the_list_the_ppr_cog_is_not_asked(
+        self, mock_bot, mock_channel, monkeypatch
+    ):
+        """A ranking that isn't posted isn't saved to the PPR history either."""
+        monkeypatch.setattr(
+            "cogs.fantasy_reminders.DIGEST_SECTIONS", ["results", "preview"]
+        )
+        league = make_golden_league(scoring_period=5)
+        ppr = AsyncMock(return_value=["", "**PPR WEEKLY**"])
+
+        with patch.object(FantasyReminders, "_ppr_lines", ppr):
+            await run_digest(mock_bot, mock_channel, league)
+
+        ppr.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_the_final_week_keeps_its_season_end_parts(
+        self, mock_bot, mock_channel, monkeypatch
+    ):
+        """ppr and preview in the list are skipped in the final week: the
+        season-end PPR takes their place, and there's no next week."""
+        monkeypatch.setattr(
+            "cogs.fantasy_reminders.DIGEST_SECTIONS", ["results", "ppr", "preview"]
+        )
+        league = make_golden_league(scoring_period=18)
+        ppr = AsyncMock(return_value=["", "**PPR FINAL**"])
+        streamer = AsyncMock(return_value=["", "**STREAMER OF THE YEAR**"])
+
+        with (
+            patch.object(FantasyReminders, "_ppr_lines", ppr),
+            patch.object(FantasyReminders, "_streamer_lines", streamer),
+        ):
+            await run_digest(mock_bot, mock_channel, league)
+
+        sent = mock_channel.send.call_args.args[0]
+        assert "**The League 2031**" in sent
+        assert "**PPR FINAL**" in sent
+        assert "**STREAMER OF THE YEAR**" in sent
+        assert sent.endswith(SEASON_END_MESSAGE)
+        assert "Next week's games" not in sent
+        ppr.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_only_unknown_sections_posts_nothing(
+        self, mock_bot, mock_channel, monkeypatch, caplog
+    ):
+        """Reports "not posted", so !digest doesn't claim it posted a digest."""
+        monkeypatch.setattr("cogs.fantasy_reminders.DIGEST_SECTIONS", ["nope"])
+        league = make_golden_league(scoring_period=5)
+
+        posted = await run_digest(mock_bot, mock_channel, league)
+
+        assert posted is False
+        mock_channel.send.assert_not_called()
+        assert "left nothing to post" in caplog.text
 
 
 class TestDigestSeasonEnd:
