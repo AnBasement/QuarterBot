@@ -19,7 +19,13 @@ from espn_api.requests.espn_requests import (
 )
 from discord.ext.commands import Bot
 from data.channel_ids import REMINDER_CHANNEL_ID, ADMIN_CHANNEL_ID
-from data.config import LEAGUE_TIMEZONE, FANTASY_FINAL_WEEK, LEAGUE_NAME
+from data.config import (
+    LEAGUE_TIMEZONE,
+    FANTASY_FINAL_WEEK,
+    LEAGUE_NAME,
+    DIGEST_SECTIONS,
+    DIGEST_AWARDS,
+)
 from data.discord_ids import load_discord_ids
 from core.decorators import admin_only
 from core.utils.espn_helpers import ESPN_ERRORS, get_league
@@ -30,8 +36,8 @@ from data.messages import (
     DIGEST_FAILURE_MESSAGE,
     RECAP_HEADER_TEMPLATE,
     NO_GAMES_RECAP_LABEL,
-    AWARDS_HEADER_LABEL,
     NAILBITER_LABEL,
+    NAILBITER_SUMMARY_TEMPLATE,
     TOP_SCORER_LABEL,
     LOWEST_SCORER_LABEL,
     BENCH_AWARD_LABEL,
@@ -44,7 +50,6 @@ from data.messages import (
     STANDINGS_LINE_TEMPLATE,
     WIN_STREAKS_HEADER_LABEL,
     LOSS_STREAKS_HEADER_LABEL,
-    NO_STREAKS_LABEL,
     WIN_STREAK_LINE_TEMPLATE,
     LOSS_STREAK_LINE_TEMPLATE,
     FINAL_STANDINGS_BANNER_TEMPLATE,
@@ -80,6 +85,11 @@ def played_matchups(boxes: list) -> list:
     preview or give awards for.
     """
     return [box for box in boxes if box.home_team and box.away_team]
+
+
+def bench_points(lineup: list) -> float:
+    """The points scored by a lineup's bench players."""
+    return sum(p.points for p in lineup if p.slot_position == "BE")
 
 
 class FantasyReminders(commands.Cog):
@@ -141,22 +151,67 @@ class FantasyReminders(commands.Cog):
         # The Tuesday after the championship, which it recaps.
         is_final_week = last_week == FANTASY_FINAL_WEEK
 
-        msg = []
-
-        # Recap
-        msg.append(RECAP_HEADER_TEMPLATE.format(week=last_week))
         recap_boxes = played_matchups(
             await asyncio.to_thread(league.box_scores, week=last_week)
         )
+        sections: list[list[str]] = []
+        for name in DIGEST_SECTIONS:
+            if is_final_week and name in ("ppr", "preview"):
+                continue  # the season-end parts below take their place
+            sections.append(
+                await self._section(name, league, recap_boxes, last_week, next_week)
+            )
+        if is_final_week:
+            sections += [
+                self._final_standings_lines(league),
+                await self._ppr_lines(league, last_week, is_final_week),
+                await self._streamer_lines(league),
+                [SEASON_END_MESSAGE],
+            ]
 
+        msg: list[str] = []
+        for lines in sections:
+            # No blank lines: the bold headers separate the sections.
+            msg += [line for line in lines if line != ""]
+
+        if not msg:
+            logger.warning("DIGEST_SECTIONS left nothing to post")
+            return False
+
+        if channel:
+            for chunk in split_message("\n".join(msg)):
+                await channel.send(chunk)
+        return True
+
+    async def _section(
+        self, name: str, league: League, boxes: list, last_week: int, next_week: int
+    ) -> list[str]:
+        """The lines of one digest section, by its DIGEST_SECTIONS name."""
+        if name == "results":
+            return self._results_lines(boxes, last_week)
+        if name == "awards":
+            return self._award_lines(boxes)
+        if name == "winstreaks":
+            return self._streak_lines(
+                league, "W", WIN_STREAKS_HEADER_LABEL, WIN_STREAK_LINE_TEMPLATE
+            )
+        if name == "lossstreaks":
+            return self._streak_lines(
+                league, "L", LOSS_STREAKS_HEADER_LABEL, LOSS_STREAK_LINE_TEMPLATE
+            )
+        if name == "ppr":
+            # Never asked for in the final week: build_matchup_digest skips it.
+            return await self._ppr_lines(league, last_week, False)
+        if name == "preview":
+            return await self._preview_lines(league, next_week)
+        logger.warning("Unknown digest section %r in DIGEST_SECTIONS, skipped", name)
+        return []
+
+    def _results_lines(self, boxes: list, week: int) -> list[str]:
+        """The recap header and one line per game, or the no-games line."""
+        lines = [RECAP_HEADER_TEMPLATE.format(week=week)]
         recap_lines = []
-        nailbiter: Optional[Tuple[float, str]] = None
-        highest_scorer: Optional[Tuple[float, str]] = None
-        lowest_scorer: Optional[Tuple[float, str]] = None
-        bench_award: Optional[Tuple[float, str]] = None
-        overachiever: Optional[Tuple[float, str]] = None
-        underachiever: Optional[Tuple[float, str]] = None
-        for box in recap_boxes:
+        for box in boxes:
             home, away = box.home_team, box.away_team
             hs, ascore = box.home_score, box.away_score
             if hs > ascore:
@@ -174,17 +229,32 @@ class FantasyReminders(commands.Cog):
                     f"- {home.team_name} ({hs:.2f}) – {away.team_name} ({ascore:.2f})"
                 )
             recap_lines.append(line)
+
+        if recap_lines:
+            lines += recap_lines
+        else:
+            lines.append(NO_GAMES_RECAP_LABEL)
+        return lines
+
+    def _award_lines(self, boxes: list) -> list[str]:
+        """The week's award winners, two per line, in DIGEST_AWARDS order."""
+        nailbiter: Optional[Tuple[float, str]] = None
+        highest_scorer: Optional[Tuple[float, str]] = None
+        lowest_scorer: Optional[Tuple[float, str]] = None
+        bench_award: Optional[Tuple[float, str]] = None
+        overachiever: Optional[Tuple[float, str]] = None
+        underachiever: Optional[Tuple[float, str]] = None
+        for box in boxes:
+            home, away = box.home_team, box.away_team
+            hs, ascore = box.home_score, box.away_score
             margin = abs(hs - ascore)
+            nailbiter_summary = NAILBITER_SUMMARY_TEMPLATE.format(
+                home=home.team_name, away=away.team_name, margin=margin
+            )
             if nailbiter is None:
-                nailbiter = (
-                    margin,
-                    f"{home.team_name} vs {away.team_name} (margin {margin:.2f})",
-                )
+                nailbiter = (margin, nailbiter_summary)
             elif margin < nailbiter[0]:
-                nailbiter = (
-                    margin,
-                    f"{home.team_name} vs {away.team_name} (margin {margin:.2f})",
-                )
+                nailbiter = (margin, nailbiter_summary)
             for team, score in [(home, hs), (away, ascore)]:
                 summary = SCORE_SUMMARY_TEMPLATE.format(
                     team=team.team_name, score=score
@@ -197,9 +267,6 @@ class FantasyReminders(commands.Cog):
                     lowest_scorer = (score, summary)
                 elif score < lowest_scorer[0]:
                     lowest_scorer = (score, summary)
-
-            def bench_points(lineup):
-                return sum(p.points for p in lineup if p.slot_position == "BE")
 
             home_bench = bench_points(box.home_lineup)
             away_bench = bench_points(box.away_lineup)
@@ -233,109 +300,86 @@ class FantasyReminders(commands.Cog):
                 elif diff < underachiever[0]:
                     underachiever = (diff, under_summary)
 
-        if recap_lines:
-            msg += recap_lines
-        else:
-            msg.append(NO_GAMES_RECAP_LABEL)
+        winners = {
+            "nailbiter": (NAILBITER_LABEL, nailbiter),
+            "topscorer": (TOP_SCORER_LABEL, highest_scorer),
+            "lowestscorer": (LOWEST_SCORER_LABEL, lowest_scorer),
+            "bench": (BENCH_AWARD_LABEL, bench_award),
+            "overachiever": (OVERACHIEVER_LABEL, overachiever),
+            "underachiever": (UNDERACHIEVER_LABEL, underachiever),
+        }
+        awards = []
+        for name in DIGEST_AWARDS:
+            if name not in winners:
+                logger.warning("Unknown award %r in DIGEST_AWARDS, skipped", name)
+                continue
+            label, best = winners[name]
+            if best is not None:
+                awards.append(f"{label}: {best[1]}")
+        # Two awards per line: items 0 and 1, then 2 and 3, and so on.
+        return [" · ".join(awards[i : i + 2]) for i in range(0, len(awards), 2)]
 
-        # Awards
-        msg.append("")
-        msg.append(AWARDS_HEADER_LABEL)
-        if nailbiter is not None:
-            msg.append(f"- {NAILBITER_LABEL}: {nailbiter[1]}")
-        if highest_scorer is not None:
-            msg.append(f"- {TOP_SCORER_LABEL}: {highest_scorer[1]}")
-        if lowest_scorer is not None:
-            msg.append(f"- {LOWEST_SCORER_LABEL}: {lowest_scorer[1]}")
-        if bench_award is not None:
-            msg.append(f"- {BENCH_AWARD_LABEL}: {bench_award[1]}")
-        if overachiever is not None:
-            msg.append(f"- {OVERACHIEVER_LABEL}: {overachiever[1]}")
-        if underachiever is not None:
-            msg.append(f"- {UNDERACHIEVER_LABEL}: {underachiever[1]}")
-
-        # Streaks of 3+
-        msg.append("")
-        msg.append(WIN_STREAKS_HEADER_LABEL)
-        streaks = []
+    def _streak_lines(
+        self, league: League, kind: str, header: str, template: str
+    ) -> list[str]:
+        """One line with every team on a streak of 3 or more of kind "W" or
+        "L", or no line at all when nobody is."""
+        parts = []
         for team in league.teams:
             last, run = self._current_streak(team)
-            if run >= 3:
-                streaks.append((team.team_name, last, run))
-        hot = [s for s in streaks if s[1] == "W"]
-        cold = [s for s in streaks if s[1] == "L"]
-        if hot:
-            for name, _, run in hot:
-                msg.append(f"- {WIN_STREAK_LINE_TEMPLATE.format(name=name, run=run)}")
-        else:
-            msg.append(NO_STREAKS_LABEL)
+            if last == kind and run >= 3:
+                parts.append(template.format(name=team.team_name, run=run))
+        if not parts:
+            return []
+        return [f"{header} {', '.join(parts)}"]
 
-        msg.append("")
-        msg.append(LOSS_STREAKS_HEADER_LABEL)
-        if cold:
-            for name, _, run in cold:
-                msg.append(f"- {LOSS_STREAK_LINE_TEMPLATE.format(name=name, run=run)}")
-        else:
-            msg.append(NO_STREAKS_LABEL)
+    def _final_standings_lines(self, league: League) -> list[str]:
+        """The season-end banner and the final standings with medals."""
+        lines = [
+            "=" * 40,
+            FINAL_STANDINGS_BANNER_TEMPLATE.format(
+                league_name=LEAGUE_NAME, year=league.year
+            ),
+            "=" * 40,
+        ]
+        # Final playoff placement (regular-season rank until it's set),
+        # so the champion gets the gold medal, not the best record.
+        standings = league.standings()
 
-        ppr_lines = await self._ppr_lines(league, last_week, is_final_week)
-        if is_final_week:
-            msg.append("")
-            msg.append("=" * 40)
-            msg.append(
-                FINAL_STANDINGS_BANNER_TEMPLATE.format(
-                    league_name=LEAGUE_NAME, year=league.year
+        for i, team in enumerate(standings, start=1):
+            medal = ""
+            if i == 1:
+                medal = "🥇 "
+            elif i == 2:
+                medal = "🥈 "
+            elif i == 3:
+                medal = "🥉 "
+
+            lines.append(
+                STANDINGS_LINE_TEMPLATE.format(
+                    medal=medal,
+                    rank=i,
+                    team=team.team_name,
+                    wins=team.wins,
+                    losses=team.losses,
+                    points=team.points_for,
                 )
             )
-            msg.append("=" * 40)
+        return lines
 
-            # Final playoff placement (regular-season rank until it's set),
-            # so the champion gets the gold medal, not the best record.
-            standings = league.standings()
-
-            for i, team in enumerate(standings, start=1):
-                medal = ""
-                if i == 1:
-                    medal = "🥇 "
-                elif i == 2:
-                    medal = "🥈 "
-                elif i == 3:
-                    medal = "🥉 "
-
-                msg.append(
-                    STANDINGS_LINE_TEMPLATE.format(
-                        medal=medal,
-                        rank=i,
-                        team=team.team_name,
-                        wins=team.wins,
-                        losses=team.losses,
-                        points=team.points_for,
-                    )
-                )
-
-            msg += ppr_lines
-            msg += await self._streamer_lines(league)
-            msg.append("")
-            msg.append(SEASON_END_MESSAGE)
-        else:
-            msg += ppr_lines
-            # Preview
-            msg.append("")
-            msg.append(PREVIEW_HEADER_TEMPLATE.format(week=next_week))
-            preview_boxes = played_matchups(
-                await asyncio.to_thread(league.box_scores, week=next_week)
+    async def _preview_lines(self, league: League, week: int) -> list[str]:
+        """The preview header and next week's games."""
+        lines = [PREVIEW_HEADER_TEMPLATE.format(week=week)]
+        preview_boxes = played_matchups(
+            await asyncio.to_thread(league.box_scores, week=week)
+        )
+        for box in preview_boxes:
+            home, away = box.home_team, box.away_team
+            lines.append(
+                f"- {away.team_name} ({away.wins}-{away.losses}) @ "
+                f"{home.team_name} ({home.wins}-{home.losses})"
             )
-            for box in preview_boxes:
-                home, away = box.home_team, box.away_team
-                msg.append(
-                    f"- {away.team_name} ({away.wins}-{away.losses}) @ "
-                    f"{home.team_name} ({home.wins}-{home.losses})"
-                )
-
-        if channel:
-            for chunk in split_message("\n".join(msg)):
-                await channel.send(chunk)
-        return True
+        return lines
 
     async def _ppr_lines(
         self, league: League, week: int, is_final_week: bool
@@ -436,7 +480,8 @@ class FantasyReminders(commands.Cog):
             await ctx.send(f"Posted the digest in <#{REMINDER_CHANNEL_ID}>.")
         else:
             await ctx.send(
-                "Nothing to post: no week has been played yet, or the season is over."
+                "Nothing to post: no week has been played yet, the season is over, "
+                "or `DIGEST_SECTIONS` left nothing to show. The log says which."
             )
 
     async def reminder_scheduler(self) -> None:

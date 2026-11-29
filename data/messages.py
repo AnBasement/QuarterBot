@@ -126,20 +126,18 @@ RECAP_HEADER_TEMPLATE = _message(
     "RECAP_HEADER_TEMPLATE", "**Weekly recap (Week {week}):**"
 )
 NO_GAMES_RECAP_LABEL = _message("NO_GAMES_RECAP_LABEL", "- No games to recap.")
-AWARDS_HEADER_LABEL = _message("AWARDS_HEADER_LABEL", "**Weekly awards:**")
 
-# Award values, e.g. "Team X with 142.30 points"
-SCORE_SUMMARY_TEMPLATE = _message(
-    "SCORE_SUMMARY_TEMPLATE", "{team} with {score:.2f} points"
-)
-BENCH_SUMMARY_TEMPLATE = _message(
-    "BENCH_SUMMARY_TEMPLATE", "{team} with {score:.2f} points on the bench"
-)
+# Award values, e.g. "Team X (142.30)"
+SCORE_SUMMARY_TEMPLATE = _message("SCORE_SUMMARY_TEMPLATE", "{team} ({score:.2f})")
+BENCH_SUMMARY_TEMPLATE = _message("BENCH_SUMMARY_TEMPLATE", "{team} ({score:.2f})")
 OVERACHIEVER_SUMMARY_TEMPLATE = _message(
-    "OVERACHIEVER_SUMMARY_TEMPLATE", "{team} overachieved by {diff:.2f} vs. proj."
+    "OVERACHIEVER_SUMMARY_TEMPLATE", "{team} ({diff:+.2f})"
 )
 UNDERACHIEVER_SUMMARY_TEMPLATE = _message(
-    "UNDERACHIEVER_SUMMARY_TEMPLATE", "{team} underachieved by {diff:.2f} vs. proj."
+    "UNDERACHIEVER_SUMMARY_TEMPLATE", "{team} ({diff:+.2f})"
+)
+NAILBITER_SUMMARY_TEMPLATE = _message(
+    "NAILBITER_SUMMARY_TEMPLATE", "{home} vs {away} ({margin:.2f})"
 )
 STANDINGS_LINE_TEMPLATE = _message(
     "STANDINGS_LINE_TEMPLATE",
@@ -155,13 +153,8 @@ WIN_STREAKS_HEADER_LABEL = _message("WIN_STREAKS_HEADER_LABEL", "**Win streaks (
 LOSS_STREAKS_HEADER_LABEL = _message(
     "LOSS_STREAKS_HEADER_LABEL", "**Loss streaks (3+):**"
 )
-NO_STREAKS_LABEL = _message("NO_STREAKS_LABEL", "- None")
-WIN_STREAK_LINE_TEMPLATE = _message(
-    "WIN_STREAK_LINE_TEMPLATE", "{name}: {run} wins in a row"
-)
-LOSS_STREAK_LINE_TEMPLATE = _message(
-    "LOSS_STREAK_LINE_TEMPLATE", "{name}: {run} losses in a row"
-)
+WIN_STREAK_LINE_TEMPLATE = _message("WIN_STREAK_LINE_TEMPLATE", "{name} ({run})")
+LOSS_STREAK_LINE_TEMPLATE = _message("LOSS_STREAK_LINE_TEMPLATE", "{name} ({run})")
 FINAL_STANDINGS_BANNER_TEMPLATE = _message(
     "FINAL_STANDINGS_BANNER_TEMPLATE", "**{league_name} {year}**"
 )

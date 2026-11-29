@@ -106,6 +106,8 @@ If `PLAYER_UPDATES_ONLY_LEAGUE_POSITIONS` is set to `true`, only updates for pla
 
 Every Tuesday at 18:00 (league time), the bot reminds everyone not to forget their waivers before the new week starts, then posts a recap of the fantasy week just played: every matchup's score, the week's awards (nail-biter, top and lowest scorer, best bench, over- and underachiever compared to ESPN's projections), the current win and loss streaks of three or more, and the PPR ranking with changes since last week. Then a preview of the coming week's matchups, or, after the final week, the final standings with medals. The season-end recap shows the final season PPR and each manager's career PPR (average over finished seasons, number of seasons and career value), then the Streamer of the Year: the winner, places 2 and 3, the best pickup and a pointer to `!streamer`.
 
+`DIGEST_SECTIONS` and `DIGEST_AWARDS` choose which parts and which awards are posted, and in which order (see [Settings](#5-settings-environment-variables)).
+
 If the Tuesday recap fails, `!digest` (admins only) posts it by hand in the reminder channel. Run it once, since it saves the PPR ranking again.
 
 ### Inactive-player alerts
@@ -224,6 +226,8 @@ Settings are given to the bot as "environment variables": named values like `GAM
 | `PICKEM_SHEET_NAME` | No (default `Pick'em`) | Name of the pick'em spreadsheet. The bot finds it by name, so it must be unique among the sheets shared with its service account |
 | `WEEKLY_POINTS_SHEET_LABEL`, `SEASON_TOTAL_SHEET_LABEL`, `DRAW_SHEET_LABEL` | No (defaults `Weekly points`, `Season total`, `Tie`) | Labels the pick'em feature writes into its sheet and reads back later. If your sheet already contains rows with other labels, set these to match exactly, or season totals restart from zero |
 | `FANTASY_FINAL_WEEK` | No (default `17`) | Final week of the league's ESPN fantasy season (regular + playoff weeks); check your own league's ESPN settings |
+| `DIGEST_SECTIONS` | No (default all) | Which parts of the weekly recap to post, comma-separated, in posting order: `results`, `awards`, `winstreaks`, `lossstreaks`, `ppr`, `preview` |
+| `DIGEST_AWARDS` | No (default all) | Which weekly awards to post, comma-separated, in order: `nailbiter`, `topscorer`, `lowestscorer`, `bench`, `overachiever`, `underachiever` |
 | `TRANSACTIONS_CHANNEL_ID` | No | Channel for league moves (adds, drops, waiver claims, trades). Leave it out to switch the feature off |
 | `PLAYER_UPDATES_CHANNEL_ID` | No | Channel for NFL player updates (injury updates, mid-game injuries, cleared to play). Leave it out to switch the feature off |
 | `PLAYER_UPDATES_ONLY_LEAGUE_POSITIONS` | No (default `false`) | Set to `true` to only post updates for positions the league uses |
