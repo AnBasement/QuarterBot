@@ -157,31 +157,42 @@ class FantasyReminders(commands.Cog):
         recap_boxes = played_matchups(
             await asyncio.to_thread(league.box_scores, week=last_week)
         )
-        sections: list[list[str]] = []
+        # Each section with its name, for the divider rule below. The season-end
+        # parts have no name of their own.
+        sections: list[tuple[str, list[str]]] = []
         for name in DIGEST_SECTIONS:
             if is_final_week and name in ("ppr", "preview"):
                 continue  # the season-end parts below take their place
             sections.append(
-                await self._section(name, league, recap_boxes, last_week, next_week)
+                (
+                    name,
+                    await self._section(
+                        name, league, recap_boxes, last_week, next_week
+                    ),
+                )
             )
         if is_final_week:
             sections += [
-                self._final_standings_lines(league),
-                await self._ppr_lines(league, last_week, is_final_week),
-                await self._streamer_lines(league),
-                [SEASON_END_MESSAGE],
+                ("", self._final_standings_lines(league)),
+                ("", await self._ppr_lines(league, last_week, is_final_week)),
+                ("", await self._streamer_lines(league)),
+                ("", [SEASON_END_MESSAGE]),
             ]
 
         msg: list[str] = []
-        for lines in sections:
+        previous_name = ""
+        for name, lines in sections:
             # Some sections start with a blank line of their own: drop it, the
             # divider separates the sections.
             lines = [line for line in lines if line != ""]
             if not lines:
                 continue  # an empty section must not leave a double divider
-            if msg:
+            # The win and loss streaks read as one block: no divider between.
+            joined_streaks = previous_name == "winstreaks" and name == "lossstreaks"
+            if msg and not joined_streaks:
                 msg.append(SECTION_DIVIDER)
             msg += lines
+            previous_name = name
 
         if not msg:
             logger.warning("DIGEST_SECTIONS left nothing to post")

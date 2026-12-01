@@ -294,7 +294,6 @@ class TestDigestExactMessage:
                 "Underachiever: Charlie (-10.00)",
                 SECTION_DIVIDER,
                 "**Win streaks (3+):** Alpha (4)",
-                SECTION_DIVIDER,
                 "**Loss streaks (3+):** Delta (3)",
                 SECTION_DIVIDER,
                 "**Next week's games (Week 5):**",
@@ -333,7 +332,6 @@ class TestDigestExactMessage:
                 "Underachiever: Charlie (-10.00)",
                 SECTION_DIVIDER,
                 "**Win streaks (3+):** Alpha (4)",
-                SECTION_DIVIDER,
                 "**Loss streaks (3+):** Delta (3)",
                 SECTION_DIVIDER,
                 "=" * 40,
@@ -599,6 +597,30 @@ class TestDigestLayout:
         sent = mock_channel.send.call_args.args[0]
         assert "\nAlpha (100.00) – Bravo (100.00)\n" in sent
         assert not any(line.startswith("- ") for line in sent.split("\n"))
+
+    @pytest.mark.asyncio
+    async def test_win_and_loss_streaks_share_a_block_unless_split_up(
+        self, mock_bot, mock_channel, monkeypatch
+    ):
+        league = make_golden_league(scoring_period=5)
+
+        await run_digest(mock_bot, mock_channel, league)
+        lines = mock_channel.send.call_args.args[0].split("\n")
+        win_at = next(i for i, line in enumerate(lines) if "Alpha (4)" in line)
+        assert "Delta (3)" in lines[win_at + 1]
+
+        # With another section between them they are two blocks again.
+        monkeypatch.setattr(
+            "cogs.fantasy_reminders.DIGEST_SECTIONS",
+            ["winstreaks", "awards", "lossstreaks"],
+        )
+        mock_channel.send.reset_mock()
+        await run_digest(mock_bot, mock_channel, league)
+        lines = mock_channel.send.call_args.args[0].split("\n")
+        win_at = next(i for i, line in enumerate(lines) if "Alpha (4)" in line)
+        assert lines[win_at + 1] == SECTION_DIVIDER
+        loss_at = next(i for i, line in enumerate(lines) if "Delta (3)" in line)
+        assert lines[loss_at - 1] == SECTION_DIVIDER
 
     @pytest.mark.asyncio
     async def test_an_empty_section_leaves_no_double_divider(
