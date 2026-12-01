@@ -64,6 +64,9 @@ from data.messages import (
 
 logger = logging.getLogger(__name__)
 
+# A line between the digest's sections. Discord draws strikethrough over
+# spaces, which makes a horizontal rule.
+SECTION_DIVIDER = "~~" + " " * 73 + "~~"
 
 # espn_api blocks while it waits for ESPN, so its network calls
 # (get_league(), league.box_scores()) go through asyncio.to_thread().
@@ -171,8 +174,14 @@ class FantasyReminders(commands.Cog):
 
         msg: list[str] = []
         for lines in sections:
-            # No blank lines: the bold headers separate the sections.
-            msg += [line for line in lines if line != ""]
+            # Some sections start with a blank line of their own: drop it, the
+            # divider separates the sections.
+            lines = [line for line in lines if line != ""]
+            if not lines:
+                continue  # an empty section must not leave a double divider
+            if msg:
+                msg.append(SECTION_DIVIDER)
+            msg += lines
 
         if not msg:
             logger.warning("DIGEST_SECTIONS left nothing to post")
@@ -208,26 +217,25 @@ class FantasyReminders(commands.Cog):
         return []
 
     def _results_lines(self, boxes: list, week: int) -> list[str]:
-        """The recap header and one line per game, or the no-games line."""
-        lines = [RECAP_HEADER_TEMPLATE.format(week=week)]
+        """The recap header with a divider under it, then one line per game, or
+        the no-games line."""
+        lines = [RECAP_HEADER_TEMPLATE.format(week=week), SECTION_DIVIDER]
         recap_lines = []
         for box in boxes:
             home, away = box.home_team, box.away_team
             hs, ascore = box.home_score, box.away_score
             if hs > ascore:
                 line = (
-                    f"- **{home.team_name} ({hs:.2f})** – "
+                    f"**{home.team_name} ({hs:.2f})** – "
                     f"{away.team_name} ({ascore:.2f})"
                 )
             elif ascore > hs:
                 line = (
-                    f"- {home.team_name} ({hs:.2f}) – "
+                    f"{home.team_name} ({hs:.2f}) – "
                     f"**{away.team_name} ({ascore:.2f})**"
                 )
             else:
-                line = (
-                    f"- {home.team_name} ({hs:.2f}) – {away.team_name} ({ascore:.2f})"
-                )
+                line = f"{home.team_name} ({hs:.2f}) – {away.team_name} ({ascore:.2f})"
             recap_lines.append(line)
 
         if recap_lines:
@@ -316,8 +324,7 @@ class FantasyReminders(commands.Cog):
             label, best = winners[name]
             if best is not None:
                 awards.append(f"{label}: {best[1]}")
-        # Two awards per line: items 0 and 1, then 2 and 3, and so on.
-        return [" · ".join(awards[i : i + 2]) for i in range(0, len(awards), 2)]
+        return awards
 
     def _streak_lines(
         self, league: League, kind: str, header: str, template: str
@@ -376,7 +383,7 @@ class FantasyReminders(commands.Cog):
         for box in preview_boxes:
             home, away = box.home_team, box.away_team
             lines.append(
-                f"- {away.team_name} ({away.wins}-{away.losses}) @ "
+                f"{away.team_name} ({away.wins}-{away.losses}) @ "
                 f"{home.team_name} ({home.wins}-{home.losses})"
             )
         return lines
