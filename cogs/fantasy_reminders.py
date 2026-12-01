@@ -188,7 +188,9 @@ class FantasyReminders(commands.Cog):
             if not lines:
                 continue  # an empty section must not leave a double divider
             # The win and loss streaks read as one block: no divider between.
-            joined_streaks = previous_name == "winningstreak" and name == "losingstreak"
+            joined_streaks = (
+                previous_name == "winningstreaks" and name == "losingstreaks"
+            )
             if msg and not joined_streaks:
                 msg.append(SECTION_DIVIDER)
             msg += lines
@@ -211,11 +213,11 @@ class FantasyReminders(commands.Cog):
             return self._results_lines(boxes, last_week)
         if name == "awards":
             return self._award_lines(boxes)
-        if name == "winningstreak":
+        if name == "winningstreaks":
             return self._streak_lines(
                 league, "W", WIN_STREAKS_HEADER_LABEL, WIN_STREAK_LINE_TEMPLATE
             )
-        if name == "losingstreak":
+        if name == "losingstreaks":
             return self._streak_lines(
                 league, "L", LOSS_STREAKS_HEADER_LABEL, LOSS_STREAK_LINE_TEMPLATE
             )
