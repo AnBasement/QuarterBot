@@ -379,7 +379,7 @@ class TestDigestSections:
     ):
         monkeypatch.setattr(
             "cogs.fantasy_reminders.DIGEST_SECTIONS",
-            ["results", "winstreaks", "lossstreaks", "ppr", "preview"],
+            ["results", "winningstreak", "losingstreak", "ppr", "preview"],
         )
         league = make_golden_league(scoring_period=5)
 
@@ -612,7 +612,7 @@ class TestDigestLayout:
         # With another section between them they are two blocks again.
         monkeypatch.setattr(
             "cogs.fantasy_reminders.DIGEST_SECTIONS",
-            ["winstreaks", "awards", "lossstreaks"],
+            ["winningstreak", "awards", "losingstreak"],
         )
         mock_channel.send.reset_mock()
         await run_digest(mock_bot, mock_channel, league)
@@ -1277,7 +1277,7 @@ class TestDigestCommand:
     ):
         """Mid-season with only an empty section chosen, the reply mustn't
         claim the season is over or hasn't started."""
-        monkeypatch.setattr("cogs.fantasy_reminders.DIGEST_SECTIONS", ["winstreaks"])
+        monkeypatch.setattr("cogs.fantasy_reminders.DIGEST_SECTIONS", ["winningstreak"])
         league = make_digest_league(6, [make_digest_team("A", 3)])
         ctx = await self.run(mock_bot, mock_channel, league=league)
 

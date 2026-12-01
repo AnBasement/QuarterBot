@@ -33,8 +33,8 @@ FANTASY_FINAL_WEEK = int(os.getenv("FANTASY_FINAL_WEEK", "17"))
 DIGEST_SECTION_NAMES = (
     "results",
     "awards",
-    "winstreaks",
-    "lossstreaks",
+    "winningstreak",
+    "losingstreak",
     "ppr",
     "preview",
 )
