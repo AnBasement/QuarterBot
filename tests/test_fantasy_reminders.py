@@ -7,7 +7,7 @@ import pytest
 import pytz
 import requests
 
-from cogs.fantasy_reminders import FantasyReminders, setup
+from cogs.fantasy_reminders import SECTION_DIVIDER, FantasyReminders, setup
 from cogs.ppr import PPR
 from cogs.streamer import Streamer
 from data.channel_ids import ADMIN_CHANNEL_ID, REMINDER_CHANNEL_ID
@@ -270,7 +270,7 @@ AWARD_LABELS = [
 
 class TestDigestExactMessage:
     """The digest's exact text, so a refactor can't change it by accident.
-    The expected texts are the layout from 29-11-2026."""
+    The expected texts are the layout from 01-12-2026."""
 
     @pytest.mark.asyncio
     async def test_regular_week_message_is_unchanged(self, mock_bot, mock_channel):
@@ -280,17 +280,28 @@ class TestDigestExactMessage:
 
         mock_channel.send.assert_called_once()
         sent = mock_channel.send.call_args.args[0]
-        assert sent == """**Weekly recap (Week 4):**
-- **Alpha (140.50)** – Bravo (90.25)
-- Charlie (100.00) – **Delta (101.50)**
-Nail-biter: Charlie vs Delta (1.50) · Top scorer: Alpha (140.50)
-Lowest scorer: Bravo (90.25) · Best bench: Delta (31.00)
-Overachiever: Bravo (+90.25) · Underachiever: Charlie (-10.00)
-**Win streaks (3+):** Alpha (4)
-**Loss streaks (3+):** Delta (3)
-**Next week's games (Week 5):**
-- Charlie (4-10) @ Alpha (6-8)
-- Delta (3-11) @ Bravo (5-9)"""
+        assert sent == "\n".join(
+            [
+                "**Weekly recap (Week 4):**",
+                SECTION_DIVIDER,
+                "**Alpha (140.50)** – Bravo (90.25)",
+                "Charlie (100.00) – **Delta (101.50)**",
+                SECTION_DIVIDER,
+                "Nail-biter: Charlie vs Delta (1.50)",
+                "Top scorer: Alpha (140.50)",
+                "Lowest scorer: Bravo (90.25)",
+                "Best bench: Delta (31.00)",
+                "Overachiever: Bravo (+90.25)",
+                "Underachiever: Charlie (-10.00)",
+                SECTION_DIVIDER,
+                "**Win streaks (3+):** Alpha (4)",
+                "**Loss streaks (3+):** Delta (3)",
+                SECTION_DIVIDER,
+                "**Next week's games (Week 5):**",
+                "Charlie (4-10) @ Alpha (6-8)",
+                "Delta (3-11) @ Bravo (5-9)",
+            ]
+        )
 
     @pytest.mark.asyncio
     async def test_final_week_message_is_unchanged(self, mock_bot, mock_channel):
@@ -307,25 +318,39 @@ Overachiever: Bravo (+90.25) · Underachiever: Charlie (-10.00)
 
         mock_channel.send.assert_called_once()
         sent = mock_channel.send.call_args.args[0]
-        assert sent == """**Weekly recap (Week 17):**
-- **Alpha (140.50)** – Bravo (90.25)
-- Charlie (100.00) – **Delta (101.50)**
-Nail-biter: Charlie vs Delta (1.50) · Top scorer: Alpha (140.50)
-Lowest scorer: Bravo (90.25) · Best bench: Delta (31.00)
-Overachiever: Bravo (+90.25) · Underachiever: Charlie (-10.00)
-**Win streaks (3+):** Alpha (4)
-**Loss streaks (3+):** Delta (3)
-========================================
-**The League 2031**
-========================================
-🥇 1. Alpha: 6-8 (1000.00 points)
-🥈 2. Bravo: 5-9 (1000.00 points)
-🥉 3. Charlie: 4-10 (1000.00 points)
-4. Delta: 3-11 (1000.00 points)
-**PPR FINAL**
-1. Alpha: 1.000
-**STREAMER OF THE YEAR**
-Thanks for the season! 🎉"""
+        assert sent == "\n".join(
+            [
+                "**Weekly recap (Week 17):**",
+                SECTION_DIVIDER,
+                "**Alpha (140.50)** – Bravo (90.25)",
+                "Charlie (100.00) – **Delta (101.50)**",
+                SECTION_DIVIDER,
+                "Nail-biter: Charlie vs Delta (1.50)",
+                "Top scorer: Alpha (140.50)",
+                "Lowest scorer: Bravo (90.25)",
+                "Best bench: Delta (31.00)",
+                "Overachiever: Bravo (+90.25)",
+                "Underachiever: Charlie (-10.00)",
+                SECTION_DIVIDER,
+                "**Win streaks (3+):** Alpha (4)",
+                "**Loss streaks (3+):** Delta (3)",
+                SECTION_DIVIDER,
+                "=" * 40,
+                "**The League 2031**",
+                "=" * 40,
+                "🥇 1. Alpha: 6-8 (1000.00 points)",
+                "🥈 2. Bravo: 5-9 (1000.00 points)",
+                "🥉 3. Charlie: 4-10 (1000.00 points)",
+                "4. Delta: 3-11 (1000.00 points)",
+                SECTION_DIVIDER,
+                "**PPR FINAL**",
+                "1. Alpha: 1.000",
+                SECTION_DIVIDER,
+                "**STREAMER OF THE YEAR**",
+                SECTION_DIVIDER,
+                "Thanks for the season! 🎉",
+            ]
+        )
 
 
 class TestDigestSections:
@@ -355,7 +380,7 @@ class TestDigestSections:
     ):
         monkeypatch.setattr(
             "cogs.fantasy_reminders.DIGEST_SECTIONS",
-            ["results", "winstreaks", "lossstreaks", "ppr", "preview"],
+            ["results", "winningstreaks", "losingstreaks", "ppr", "preview"],
         )
         league = make_golden_league(scoring_period=5)
 
@@ -492,11 +517,13 @@ class TestDigestAwards:
 
 
 class TestDigestLayout:
-    """The short layout: no blank lines, awards two per line, and a streak
-    line only when someone has a streak."""
+    """The layout: a divider line between sections, one award per line, no
+    bullets, and a streak line only when someone has a streak."""
 
     @pytest.mark.asyncio
-    async def test_no_blank_lines(self, mock_bot, mock_channel):
+    async def test_sections_are_separated_by_a_divider_not_blank_lines(
+        self, mock_bot, mock_channel
+    ):
         league = make_golden_league(scoring_period=5)
         # The real PPR section starts with a blank line; the digest drops it.
         ppr = AsyncMock(return_value=["", "**PPR WEEKLY**", "1. Alpha: 1.000"])
@@ -507,6 +534,14 @@ class TestDigestLayout:
         sent = mock_channel.send.call_args.args[0]
         assert "**PPR WEEKLY**" in sent
         assert "\n\n" not in sent
+        lines = sent.split("\n")
+        # The PPR section has a divider before and after it.
+        ppr_at = lines.index("**PPR WEEKLY**")
+        assert lines[ppr_at - 1] == SECTION_DIVIDER
+        assert lines[ppr_at + 2] == SECTION_DIVIDER
+        # Inside a section there is no divider: both results share one block.
+        assert lines[1] == SECTION_DIVIDER  # under the recap header
+        assert lines[2].startswith("**Alpha") and lines[3].startswith("Charlie")
 
     @pytest.mark.asyncio
     async def test_a_streak_section_without_streaks_is_left_out(
@@ -522,7 +557,7 @@ class TestDigestLayout:
         assert LOSS_STREAKS_HEADER_LABEL not in sent
 
     @pytest.mark.asyncio
-    async def test_five_awards_make_three_lines(
+    async def test_every_award_has_its_own_line(
         self, mock_bot, mock_channel, monkeypatch
     ):
         monkeypatch.setattr(
@@ -539,13 +574,68 @@ class TestDigestLayout:
             for line in sent.split("\n")
             if any(label in line for label in AWARD_LABELS)
         ]
-        assert len(award_lines) == 3
-        assert NAILBITER_LABEL in award_lines[0] and TOP_SCORER_LABEL in award_lines[0]
-        assert LOWEST_SCORER_LABEL not in award_lines[0]
-        assert LOWEST_SCORER_LABEL in award_lines[1]
-        assert OVERACHIEVER_LABEL in award_lines[1]
-        assert award_lines[2].startswith(UNDERACHIEVER_LABEL)
-        assert " · " not in award_lines[2]
+        assert len(award_lines) == 5
+        assert all(" · " not in line for line in award_lines)
+
+    @pytest.mark.asyncio
+    async def test_matchups_have_no_bullets(self, mock_bot, mock_channel):
+        league = make_golden_league(scoring_period=5)
+
+        await run_digest(mock_bot, mock_channel, league)
+
+        sent = mock_channel.send.call_args.args[0]
+        assert not any(line.startswith("- ") for line in sent.split("\n"))
+
+    @pytest.mark.asyncio
+    async def test_a_tied_matchup_has_no_bullet_either(self, mock_bot, mock_channel):
+        a = make_digest_team("Alpha", 7)
+        b = make_digest_team("Bravo", 7)
+        league = make_digest_league(5, [a, b])
+        league.box_scores.side_effect = lambda week: [make_box(a, b, 100.0, 100.0)]
+
+        await run_digest(mock_bot, mock_channel, league)
+
+        sent = mock_channel.send.call_args.args[0]
+        assert "\nAlpha (100.00) – Bravo (100.00)\n" in sent
+        assert not any(line.startswith("- ") for line in sent.split("\n"))
+
+    @pytest.mark.asyncio
+    async def test_win_and_loss_streaks_share_a_block_unless_split_up(
+        self, mock_bot, mock_channel, monkeypatch
+    ):
+        league = make_golden_league(scoring_period=5)
+
+        await run_digest(mock_bot, mock_channel, league)
+        lines = mock_channel.send.call_args.args[0].split("\n")
+        win_at = next(i for i, line in enumerate(lines) if "Alpha (4)" in line)
+        assert "Delta (3)" in lines[win_at + 1]
+
+        # With another section between them they are two blocks again.
+        monkeypatch.setattr(
+            "cogs.fantasy_reminders.DIGEST_SECTIONS",
+            ["winningstreaks", "awards", "losingstreaks"],
+        )
+        mock_channel.send.reset_mock()
+        await run_digest(mock_bot, mock_channel, league)
+        lines = mock_channel.send.call_args.args[0].split("\n")
+        win_at = next(i for i, line in enumerate(lines) if "Alpha (4)" in line)
+        assert lines[win_at + 1] == SECTION_DIVIDER
+        loss_at = next(i for i, line in enumerate(lines) if "Delta (3)" in line)
+        assert lines[loss_at - 1] == SECTION_DIVIDER
+
+    @pytest.mark.asyncio
+    async def test_an_empty_section_leaves_no_double_divider(
+        self, mock_bot, mock_channel
+    ):
+        # Nobody has a streak, so both streak sections are empty.
+        teams = [make_digest_team("A", 7), make_digest_team("B", 7)]
+        league = make_digest_league(5, teams)
+
+        await run_digest(mock_bot, mock_channel, league)
+
+        sent = mock_channel.send.call_args.args[0]
+        assert SECTION_DIVIDER + "\n" + SECTION_DIVIDER not in sent
+        assert not sent.endswith(SECTION_DIVIDER)
 
     @pytest.mark.asyncio
     async def test_a_week_without_games_has_no_award_lines(
@@ -1228,7 +1318,9 @@ class TestDigestCommand:
     ):
         """Mid-season with only an empty section chosen, the reply mustn't
         claim the season is over or hasn't started."""
-        monkeypatch.setattr("cogs.fantasy_reminders.DIGEST_SECTIONS", ["winstreaks"])
+        monkeypatch.setattr(
+            "cogs.fantasy_reminders.DIGEST_SECTIONS", ["winningstreaks"]
+        )
         league = make_digest_league(6, [make_digest_team("A", 3)])
         ctx = await self.run(mock_bot, mock_channel, league=league)
 

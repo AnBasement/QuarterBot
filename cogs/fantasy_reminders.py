@@ -64,6 +64,9 @@ from data.messages import (
 
 logger = logging.getLogger(__name__)
 
+# A line between the digest's sections. Discord draws strikethrough over
+# spaces, which makes a horizontal rule.
+SECTION_DIVIDER = "~~" + " " * 73 + "~~"
 
 # espn_api blocks while it waits for ESPN, so its network calls
 # (get_league(), league.box_scores()) go through asyncio.to_thread().
@@ -154,25 +157,44 @@ class FantasyReminders(commands.Cog):
         recap_boxes = played_matchups(
             await asyncio.to_thread(league.box_scores, week=last_week)
         )
-        sections: list[list[str]] = []
+        # Each section with its name, for the divider rule below. The season-end
+        # parts have no name of their own.
+        sections: list[tuple[str, list[str]]] = []
         for name in DIGEST_SECTIONS:
             if is_final_week and name in ("ppr", "preview"):
                 continue  # the season-end parts below take their place
             sections.append(
-                await self._section(name, league, recap_boxes, last_week, next_week)
+                (
+                    name,
+                    await self._section(
+                        name, league, recap_boxes, last_week, next_week
+                    ),
+                )
             )
         if is_final_week:
             sections += [
-                self._final_standings_lines(league),
-                await self._ppr_lines(league, last_week, is_final_week),
-                await self._streamer_lines(league),
-                [SEASON_END_MESSAGE],
+                ("", self._final_standings_lines(league)),
+                ("", await self._ppr_lines(league, last_week, is_final_week)),
+                ("", await self._streamer_lines(league)),
+                ("", [SEASON_END_MESSAGE]),
             ]
 
         msg: list[str] = []
-        for lines in sections:
-            # No blank lines: the bold headers separate the sections.
-            msg += [line for line in lines if line != ""]
+        previous_name = ""
+        for name, lines in sections:
+            # Some sections start with a blank line of their own: drop it, the
+            # divider separates the sections.
+            lines = [line for line in lines if line != ""]
+            if not lines:
+                continue  # an empty section must not leave a double divider
+            # The win and loss streaks read as one block: no divider between.
+            joined_streaks = (
+                previous_name == "winningstreaks" and name == "losingstreaks"
+            )
+            if msg and not joined_streaks:
+                msg.append(SECTION_DIVIDER)
+            msg += lines
+            previous_name = name
 
         if not msg:
             logger.warning("DIGEST_SECTIONS left nothing to post")
@@ -191,11 +213,11 @@ class FantasyReminders(commands.Cog):
             return self._results_lines(boxes, last_week)
         if name == "awards":
             return self._award_lines(boxes)
-        if name == "winstreaks":
+        if name == "winningstreaks":
             return self._streak_lines(
                 league, "W", WIN_STREAKS_HEADER_LABEL, WIN_STREAK_LINE_TEMPLATE
             )
-        if name == "lossstreaks":
+        if name == "losingstreaks":
             return self._streak_lines(
                 league, "L", LOSS_STREAKS_HEADER_LABEL, LOSS_STREAK_LINE_TEMPLATE
             )
@@ -208,26 +230,25 @@ class FantasyReminders(commands.Cog):
         return []
 
     def _results_lines(self, boxes: list, week: int) -> list[str]:
-        """The recap header and one line per game, or the no-games line."""
-        lines = [RECAP_HEADER_TEMPLATE.format(week=week)]
+        """The recap header with a divider under it, then one line per game, or
+        the no-games line."""
+        lines = [RECAP_HEADER_TEMPLATE.format(week=week), SECTION_DIVIDER]
         recap_lines = []
         for box in boxes:
             home, away = box.home_team, box.away_team
             hs, ascore = box.home_score, box.away_score
             if hs > ascore:
                 line = (
-                    f"- **{home.team_name} ({hs:.2f})** – "
+                    f"**{home.team_name} ({hs:.2f})** – "
                     f"{away.team_name} ({ascore:.2f})"
                 )
             elif ascore > hs:
                 line = (
-                    f"- {home.team_name} ({hs:.2f}) – "
+                    f"{home.team_name} ({hs:.2f}) – "
                     f"**{away.team_name} ({ascore:.2f})**"
                 )
             else:
-                line = (
-                    f"- {home.team_name} ({hs:.2f}) – {away.team_name} ({ascore:.2f})"
-                )
+                line = f"{home.team_name} ({hs:.2f}) – {away.team_name} ({ascore:.2f})"
             recap_lines.append(line)
 
         if recap_lines:
@@ -316,8 +337,7 @@ class FantasyReminders(commands.Cog):
             label, best = winners[name]
             if best is not None:
                 awards.append(f"{label}: {best[1]}")
-        # Two awards per line: items 0 and 1, then 2 and 3, and so on.
-        return [" · ".join(awards[i : i + 2]) for i in range(0, len(awards), 2)]
+        return awards
 
     def _streak_lines(
         self, league: League, kind: str, header: str, template: str
@@ -376,7 +396,7 @@ class FantasyReminders(commands.Cog):
         for box in preview_boxes:
             home, away = box.home_team, box.away_team
             lines.append(
-                f"- {away.team_name} ({away.wins}-{away.losses}) @ "
+                f"{away.team_name} ({away.wins}-{away.losses}) @ "
                 f"{home.team_name} ({home.wins}-{home.losses})"
             )
         return lines

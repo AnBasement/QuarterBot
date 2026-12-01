@@ -226,7 +226,7 @@ Settings are given to the bot as "environment variables": named values like `GAM
 | `PICKEM_SHEET_NAME` | No (default `Pick'em`) | Name of the pick'em spreadsheet. The bot finds it by name, so it must be unique among the sheets shared with its service account |
 | `WEEKLY_POINTS_SHEET_LABEL`, `SEASON_TOTAL_SHEET_LABEL`, `DRAW_SHEET_LABEL` | No (defaults `Weekly points`, `Season total`, `Tie`) | Labels the pick'em feature writes into its sheet and reads back later. If your sheet already contains rows with other labels, set these to match exactly, or season totals restart from zero |
 | `FANTASY_FINAL_WEEK` | No (default `17`) | Final week of the league's ESPN fantasy season (regular + playoff weeks); check your own league's ESPN settings |
-| `DIGEST_SECTIONS` | No (default all) | Which parts of the weekly recap to post, comma-separated, in posting order: `results`, `awards`, `winstreaks`, `lossstreaks`, `ppr`, `preview` |
+| `DIGEST_SECTIONS` | No (default all) | Which parts of the weekly recap to post, comma-separated, in posting order: `results`, `awards`, `winningstreaks`, `losingstreaks`, `ppr`, `preview` |
 | `DIGEST_AWARDS` | No (default all) | Which weekly awards to post, comma-separated, in order: `nailbiter`, `topscorer`, `lowestscorer`, `bench`, `overachiever`, `underachiever` |
 | `TRANSACTIONS_CHANNEL_ID` | No | Channel for league moves (adds, drops, waiver claims, trades). Leave it out to switch the feature off |
 | `PLAYER_UPDATES_CHANNEL_ID` | No | Channel for NFL player updates (injury updates, mid-game injuries, cleared to play). Leave it out to switch the feature off |
