@@ -6,6 +6,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and th
 
 ## [Unreleased]
 
+## [1.5.0] - 08-12-2026
+
 ### Added
 - `!streamer` posts the Best Streamer ranking: which manager is getting the most out of streaming D/ST, K, TE and QB, measured in points over the waiver wire, with the best pickup and the best streaming week. Anyone can run it and it counts the weeks played so far. The season-end recap also announces the Streamer of the Year after the final PPR: the winner, places 2 and 3, the best pickup and a pointer to `!streamer`. It has eight new message settings (`STREAMER_*`, see `.env.example`). `!streamer 2024` shows an earlier season (tested on 2020 and later)
 - `DIGEST_SECTIONS` chooses which parts of the weekly recap are posted, and in which order (`results`, `awards`, `winningstreaks`, `losingstreaks`, `ppr`, `preview`; default all). The season-end recap always adds its final standings, PPR and Streamer of the Year
@@ -154,3 +156,6 @@ The first public release. Before this, the bot ran privately for one league.
 - A pick'em sheet that can't be opened at startup (e.g. a wrong sheet name) is now reported in the admin channel and retried, instead of silently stopping the weekly game posts
 - A reaction that isn't one of the game's two teams (e.g. 👍, or the wrong team) no longer replaces a player's pick on export
 - Without `discord_ids.json` (or with a broken one), injury warnings stopped completely. They now go out as one general `@everyone` message
+
+[Unreleased]: https://github.com/AnBasement/QuarterBot/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/AnBasement/QuarterBot/releases/tag/v1.5.0
