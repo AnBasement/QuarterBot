@@ -96,7 +96,7 @@ STREAMER_BEST_WEEK_TEMPLATE = _message(
 )
 STREAMER_NO_RANKING_MESSAGE = _message(
     "STREAMER_NO_RANKING_MESSAGE",
-    "Nobody has streamed enough in two or more positions to be ranked yet.",
+    "Nobody has started enough picked-up players to be ranked yet.",
 )
 STREAMER_NOT_STARTED_MESSAGE = _message(
     "STREAMER_NOT_STARTED_MESSAGE", "No week has been played yet."

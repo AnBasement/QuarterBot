@@ -7,6 +7,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and th
 ## [Unreleased]
 
 ### Changed
+- `!streamer` has a fairer rule: each time you add a player from waivers or free agency, the first two starts count, whether you keep the player or not. Teams are ranked by one average over all those starts, with at least 8 needed. The "nobody ranked" message is reworded to match (`STREAMER_NO_RANKING_MESSAGE`)
 - The transactions check asks ESPN for the newest move first and fetches the full list only when there's something new, cutting about 55 requests a minute down to one and with it most of the bot's outbound bandwidth
 
 ## [1.5.0] - 08-12-2026

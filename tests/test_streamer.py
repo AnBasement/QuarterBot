@@ -17,44 +17,85 @@ from cogs.streamer import (
     best_pickup,
     best_week,
     collect_season,
+    counted_weeks,
+    fetch_added,
     fetch_pool,
     lineup_slot_counts,
     most_positive,
     overall_ranking,
+    pickup_week,
     position_scores,
     replacement_points,
     streamed_starts,
-    streamed_weeks,
     streamer_lines,
     usable_positions,
 )
 
-
-def test_a_run_longer_than_two_weeks_is_not_streaming():
-    # Player 501 in weeks 1-2 (run of 2), 777 in week 3 (run of 1), 888 in
-    # weeks 4-6 (run of 3): only the run of 3 is not streaming.
-    starters = {1: 501, 2: 501, 3: 777, 4: 888, 5: 888, 6: 888}
-
-    assert streamed_weeks(starters) == [1, 2, 3]
+# Which starts count: the first two of each pickup
 
 
-def test_the_last_run_is_counted():
-    # Nothing comes after week 2 to close the run, so it is easy to forget it.
-    assert streamed_weeks({1: 5, 2: 6}) == [1, 2]
+def test_a_drafted_player_never_counts():
+    # On the roster from week 1 and never added: not a pickup.
+    rosters = {1: {5}, 2: {5}, 3: {5}}
+
+    assert counted_weeks({1: 5, 2: 5, 3: 5}, rosters, {}) == []
 
 
-def test_swapping_back_and_forth_is_streaming():
-    # Two players, but every run is one week long.
-    assert streamed_weeks({1: 5, 2: 6, 3: 5, 4: 6}) == [1, 2, 3, 4]
+def test_a_pickup_kept_all_season_counts_only_its_first_two_starts():
+    rosters = {1: {1}, 2: {1}, **{week: {5} for week in range(3, 9)}}
+    added = {3: {5}}
+
+    assert counted_weeks({week: 5 for week in range(3, 9)}, rosters, added) == [3, 4]
 
 
-def test_a_missing_week_breaks_a_run():
-    # Week 3 has no starter, so this is two runs of 2 weeks, not one run of 4.
-    assert streamed_weeks({1: 5, 2: 5, 4: 5, 5: 5}) == [1, 2, 4, 5]
+def test_a_bench_week_does_not_give_new_starts():
+    # Picked up in week 2, started in weeks 2, 5 and 6, and benched in 3 and 4
+    # while still on the roster: the same pickup, so only two starts count.
+    rosters = {1: {1}, **{week: {5} for week in range(2, 7)}}
+
+    assert counted_weeks({2: 5, 5: 5, 6: 5}, rosters, {2: {5}}) == [2, 5]
+
+
+def test_dropping_and_adding_again_gives_new_starts():
+    # Added in week 3 and dropped in week 5, added again in week 6.
+    rosters = {1: {1}, 2: {1}, 3: {5}, 4: {5}, 5: {1}, 6: {5}, 7: {5}, 8: {5}}
+    added = {3: {5}, 6: {5}}
+
+    assert counted_weeks({3: 5, 4: 5, 6: 5, 7: 5, 8: 5}, rosters, added) == [3, 4, 6, 7]
+
+
+def test_an_old_add_does_not_make_a_later_trade_count():
+    # Picked up in week 1 and dropped in week 3, then back on the roster in
+    # week 5 by a trade (no add): only the first stay counts.
+    rosters = {1: {5}, 2: {5}, 3: {1}, 4: {1}, 5: {5}, 6: {5}}
+
+    assert counted_weeks({1: 5, 2: 5, 5: 5, 6: 5}, rosters, {1: {5}}) == [1, 2]
+
+
+def test_the_add_is_dated_the_week_the_player_first_appears():
+    # ESPN dates a pickup in the week the player first shows on the roster
+    # (checked against the real league), so an add dated earlier is another stay.
+    rosters = {1: {1}, 2: {1}, 3: {1}, 4: {5}}
+
+    assert counted_weeks({4: 5}, rosters, {4: {5}}) == [4]
+    assert counted_weeks({4: 5}, rosters, {3: {5}}) == []
+
+
+def test_a_fantasy_bye_week_without_a_roster_does_not_end_the_stay():
+    # Week 2 has no roster for this manager. Player 5 is picked up in week 1 and
+    # still counts in week 3.
+    assert counted_weeks({3: 5}, {1: {5}, 3: {5}}, {1: {5}}) == [3]
+
+
+def test_the_pickup_week_is_the_first_week_of_the_stay():
+    rosters = {1: {1}, 2: {5}, 3: {5}, 4: {5}}
+
+    assert pickup_week(5, 4, rosters, {2: {5}}) == 2
+    assert pickup_week(5, 4, rosters, {}) is None
 
 
 def test_no_weeks_returns_nothing():
-    assert streamed_weeks({}) == []
+    assert counted_weeks({}, {}, {}) == []
 
 
 # Which positions to use
@@ -158,6 +199,22 @@ def season(weeks, replacement):
     return rostered, pool
 
 
+def pickups_for(starts):
+    """rosters and added for tests that only care about the scoring: every start
+    by a different player than the week before is a new pickup, and the starter
+    is the only player on the roster."""
+    rosters, added = {}, {}
+    for (team_id, _), by_week in starts.items():
+        previous = None
+        for week in sorted(by_week):
+            player = by_week[week].player_id
+            rosters.setdefault(team_id, {}).setdefault(week, set()).add(player)
+            if player != previous:
+                added.setdefault(week, set()).add((team_id, player))
+            previous = player
+    return rosters, added
+
+
 def te_starts(team_id, players, points=10.0):
     """One manager's TE starts from week 1: players[0] in week 1, and so on."""
     return {
@@ -172,25 +229,44 @@ def test_a_streamed_start_is_points_minus_the_replacement():
     rostered, pool = season([1], replacement=6.0)
     starts = {(1, "TE"): {1: Start(5, "Kelce", 15.5)}}
 
-    assert streamed_starts(starts, rostered, pool) == [
+    assert streamed_starts(starts, rostered, pool, *pickups_for(starts)) == [
         StreamedStart(1, "TE", 1, "Kelce", 15.5, 9.5)
     ]
 
 
-def test_a_long_run_makes_no_streamed_starts():
+def test_a_kept_pickup_counts_only_its_first_two_starts():
     rostered, pool = season([1, 2, 3], replacement=6.0)
+    starts = te_starts(1, [5, 5, 5])
 
-    # The same player three weeks in a row is a permanent starter.
-    assert streamed_starts(te_starts(1, [5, 5, 5]), rostered, pool) == []
+    result = streamed_starts(starts, rostered, pool, *pickups_for(starts))
+
+    assert [s.week for s in result] == [1, 2]
+
+
+def test_another_managers_add_does_not_count():
+    # Team 2 added player 5 in week 1. Team 1 has him from week 1 too (a trade,
+    # say), which is not a pickup for team 1.
+    rostered, pool = season([1, 2], replacement=6.0)
+    starts = te_starts(1, [5, 5])
+    rosters = {1: {1: {5}, 2: {5}}}
+
+    assert streamed_starts(starts, rostered, pool, rosters, {1: {(2, 5)}}) == []
+
+
+def test_a_drafted_starter_makes_no_counted_starts():
+    rostered, pool = season([1, 2], replacement=6.0)
+    starts = te_starts(1, [5, 5])
+    rosters = {1: {1: {5}, 2: {5}}}
+
+    assert streamed_starts(starts, rostered, pool, rosters, {}) == []
 
 
 def test_two_managers_are_compared_with_the_same_replacement():
     rostered, pool = season([1, 2], replacement=6.0)
     starts = {**te_starts(1, [5, 6], points=10.0), **te_starts(2, [7, 8], points=8.0)}
 
-    overs = {
-        (s.team_id, s.week): s.over for s in streamed_starts(starts, rostered, pool)
-    }
+    result = streamed_starts(starts, rostered, pool, *pickups_for(starts))
+    overs = {(s.team_id, s.week): s.over for s in result}
 
     assert overs == {(1, 1): 4.0, (1, 2): 4.0, (2, 1): 2.0, (2, 2): 2.0}
 
@@ -199,22 +275,20 @@ def test_a_week_with_no_replacement_is_left_out():
     # Week 2 has no free agents at all, so there is nothing to compare with.
     rostered, pool = season([1], replacement=6.0)
 
-    result = streamed_starts(te_starts(1, [5, 6]), rostered, pool)
+    starts = te_starts(1, [5, 6])
+
+    result = streamed_starts(starts, rostered, pool, *pickups_for(starts))
 
     assert [s.week for s in result] == [1]
 
 
 def over_list(count):
-    """`count` streamed starts of 2.0 points over, for one manager."""
+    """`count` counted starts of 2.0 points over, for one manager."""
     return [StreamedStart(1, "TE", week, "P", 8.0, 2.0) for week in range(count)]
 
 
-def test_six_streamed_starts_qualify():
-    assert position_scores(over_list(6)) == {1: {"TE": (2.0, 6)}}
-
-
-def test_five_streamed_starts_do_not_qualify():
-    assert position_scores(over_list(5)) == {}
+def test_every_counted_start_scores_even_a_single_one():
+    assert position_scores(over_list(1)) == {1: {"TE": (2.0, 1)}}
 
 
 def test_the_score_is_the_average_and_the_count_comes_with_it():
@@ -247,41 +321,50 @@ def test_the_higher_average_ranks_first():
 
 
 def test_the_overall_score_and_the_position_scores_come_with_the_rank():
-    scores = {1: {"TE": (1.0, 6), "K": (3.0, 7)}}
+    scores = {1: {"TE": (1.0, 6), "K": (3.0, 6)}}
 
-    assert overall_ranking(scores) == [(1, 2.0, {"TE": (1.0, 6), "K": (3.0, 7)})]
+    assert overall_ranking(scores) == [(1, 2.0, {"TE": (1.0, 6), "K": (3.0, 6)})]
 
 
-def test_a_manager_in_only_one_position_is_left_out():
-    scores = {1: {"TE": (9.0, 6)}, 2: {"TE": (1.0, 6), "K": (1.0, 6)}}
+def test_the_overall_score_is_per_start_not_per_position():
+    # +4 over 2 starts and 0 over 8 starts: (4 * 2 + 0 * 8) / 10 = 0.8 per start,
+    # not the 2.0 that averaging the two position scores would give.
+    scores = {1: {"TE": (4.0, 2), "K": (0.0, 8)}}
+
+    assert overall_ranking(scores)[0][1] == pytest.approx(0.8)
+
+
+def test_fewer_than_the_minimum_starts_is_not_ranked():
+    scores = {1: {"TE": (9.0, 7)}, 2: {"TE": (1.0, 8)}}
 
     assert [team_id for team_id, _, _ in overall_ranking(scores)] == [2]
 
 
-def test_equal_as_shown_the_manager_with_more_positions_wins():
-    # Both show +1.00, but 1 has the higher raw score (1.004). 2 streamed three
-    # positions, so 2 is first. Without the rounding, 1 would win.
-    scores = {
-        1: {"TE": (1.004, 6), "K": (1.004, 6)},
-        2: {"TE": (1.0, 6), "K": (1.0, 6), "D/ST": (1.0, 6)},
-    }
+def test_starts_are_added_across_positions():
+    # Nowhere near 8 starts in one position, but 8 in total: ranked.
+    scores = {1: {"TE": (1.0, 3), "K": (1.0, 3), "D/ST": (1.0, 2)}}
+
+    assert [team_id for team_id, _, _ in overall_ranking(scores)] == [1]
+
+
+def test_equal_as_shown_the_manager_with_more_starts_wins():
+    # Both show +1.00, but 1 has the higher raw score (1.004). 2 has more starts,
+    # so 2 is first. Without the rounding, 1 would win.
+    scores = {1: {"TE": (1.004, 8)}, 2: {"TE": (1.0, 9)}}
 
     assert [team_id for team_id, _, _ in overall_ranking(scores)] == [2, 1]
 
 
-def test_more_positions_do_not_beat_a_higher_score_that_shows_differently():
-    # 1 shows +1.01 and 2 shows +1.00, so 1 is first even with fewer positions.
-    scores = {
-        1: {"TE": (1.01, 6), "K": (1.01, 6)},
-        2: {"TE": (1.0, 6), "K": (1.0, 6), "D/ST": (1.0, 6)},
-    }
+def test_more_starts_do_not_beat_a_higher_score_that_shows_differently():
+    # 1 shows +1.01 and 2 shows +1.00, so 1 is first even with fewer starts.
+    scores = {1: {"TE": (1.01, 8)}, 2: {"TE": (1.0, 12)}}
 
     assert [team_id for team_id, _, _ in overall_ranking(scores)] == [1, 2]
 
 
-def test_nobody_qualifying_gives_an_empty_ranking():
+def test_nobody_with_enough_starts_gives_an_empty_ranking():
     assert overall_ranking({}) == []
-    assert overall_ranking({1: {"TE": (1.0, 6)}}) == []
+    assert overall_ranking({1: {"TE": (1.0, 7)}}) == []
 
 
 # The extras
@@ -378,13 +461,28 @@ def espn_player(player_id, *stats):
 class FakeRequest:
     """Stands in for league.espn_request, and remembers what was asked."""
 
-    def __init__(self, players=()):
+    def __init__(self, players=(), transactions=()):
         self.players = list(players)
-        self.calls = []
+        self.transactions = list(transactions)
+        self.calls = []  # the requests for the player lists
+        self.transaction_calls = []  # the requests for the weekly transactions
 
     def league_get(self, params, headers):
-        self.calls.append((params, json.loads(headers["x-fantasy-filter"])))
+        asked = (params, json.loads(headers["x-fantasy-filter"]))
+        if params["view"] == "mTransactions2":
+            self.transaction_calls.append(asked)
+            return {"transactions": self.transactions}
+        self.calls.append(asked)
         return {"players": self.players}
+
+
+def move(team_id, *items, status="EXECUTED"):
+    """One transaction as ESPN lists it. items: (type, player ID) pairs."""
+    return {
+        "teamId": team_id,
+        "status": status,
+        "items": [{"type": kind, "playerId": player} for kind, player in items],
+    }
 
 
 def fake_league(boxes_by_week, request=None):
@@ -563,6 +661,76 @@ def test_the_collected_pool_is_stored_by_week_and_position():
     assert data.pool == {(1, "TE"): [PoolPlayer(9, 4.0, 3.0)]}
 
 
+def test_the_whole_roster_of_each_manager_and_week_is_stored():
+    # Bench, IR and other positions count as being on the roster too.
+    lineup = [
+        lineup_player(7, "TE", "TE"),
+        lineup_player(8, "RB", "BE"),
+        lineup_player(9, "WR", "IR"),
+    ]
+    league = fake_league({1: [matchup(lineup)], 2: [matchup(lineup[:1])]})
+
+    data = collect_season(league, ["TE"], 2)
+
+    assert data.rosters == {1: {1: {7, 8, 9}, 2: {7}}}
+
+
+def test_a_bye_side_has_no_roster():
+    league = fake_league({1: [matchup([lineup_player(7, "TE", "TE")])]})
+
+    data = collect_season(league, ["TE"], 1)
+
+    assert set(data.rosters) == {1}
+
+
+def test_the_adds_of_each_week_are_stored_and_read_up_to_the_last_week():
+    request = FakeRequest(transactions=[move(1, ("ADD", 7), ("DROP", 8))])
+    boxes = {week: [matchup([lineup_player(7, "TE", "TE")])] for week in (1, 2, 3)}
+    league = fake_league(boxes, request)
+
+    data = collect_season(league, ["TE"], 2)
+
+    assert data.added == {1: {(1, 7)}, 2: {(1, 7)}}
+    assert [params["scoringPeriodId"] for params, _ in request.transaction_calls] == [
+        1,
+        2,
+    ]
+
+
+# Who was picked up
+
+
+def test_only_executed_adds_are_pickups():
+    request = FakeRequest(
+        transactions=[
+            move(1, ("ADD", 7), ("DROP", 8)),  # an add with a drop: the add counts
+            move(2, ("ADD", 9), status="FAILED_INVALIDPLAYERELIGIBILITY"),
+            move(3, ("DROP", 10)),
+        ]
+    )
+
+    assert fetch_added(fake_league({}, request), 4) == {(1, 7)}
+
+
+def test_the_transactions_are_asked_for_the_right_week_and_kinds():
+    request = FakeRequest()
+
+    fetch_added(fake_league({}, request), 4)
+
+    params, filters = request.transaction_calls[0]
+    assert params == {"view": "mTransactions2", "scoringPeriodId": 4}
+    assert filters == {
+        "transactions": {"filterType": {"value": ["FREEAGENT", "WAIVER"]}}
+    }
+
+
+def test_transactions_not_as_expected_raise_a_fetch_error():
+    request = FakeRequest(transactions=[{"teamId": 1}])  # no status, no items
+
+    with pytest.raises(StreamerFetchError):
+        fetch_added(fake_league({}, request), 4)
+
+
 # The message
 
 
@@ -599,7 +767,7 @@ def test_the_message_has_a_header_and_the_extras():
 def test_nobody_ranked_posts_the_no_ranking_message():
     lines = streamer_lines(2026, 9, {1: "Aces"}, starts_over(1, "TE", 2.0))
 
-    assert "Nobody has streamed enough in two or more positions" in lines[1]
+    assert "Nobody has started enough picked-up players" in lines[1]
 
 
 # The command
@@ -674,7 +842,7 @@ def sent(ctx):
 @pytest.mark.asyncio
 async def test_only_the_finished_regular_season_weeks_are_read(period, last_week):
     ctx, collect = await run_streamer(
-        command_league(period=period), season=SeasonData({}, {}, {})
+        command_league(period=period), season=SeasonData({}, {}, {}, {}, {})
     )
 
     assert collect.call_args.args[2] == last_week
@@ -724,7 +892,7 @@ async def test_a_league_with_no_usable_positions_says_so():
 async def test_positions_left_out_are_reported_after_the_award():
     league = command_league(slots={"TE": 2, "K": 1})
 
-    ctx, _ = await run_streamer(league, season=SeasonData({}, {}, {}))
+    ctx, _ = await run_streamer(league, season=SeasonData({}, {}, {}, {}, {}))
 
     assert sent(ctx)[-1].startswith("Left out of the award: TE:")
 
@@ -742,7 +910,9 @@ async def test_the_award_is_posted_from_a_whole_season_of_data():
         for position, replacement in (("TE", 6.0), ("K", 6.0))
     }
 
-    ctx, _ = await run_streamer(command_league(), season=SeasonData(starts, {}, pool))
+    season = SeasonData(starts, {}, pool, *pickups_for(starts))
+
+    ctx, _ = await run_streamer(command_league(), season=season)
 
     # TE is 4 over (10 against 6) and K is 2 over (8 against 6): overall +3.
     assert "1. Team 1: +3.00 (TE +4.00, K +2.00)" in "\n".join(sent(ctx))
@@ -768,7 +938,9 @@ async def test_a_long_award_is_split_into_messages_under_the_limit():
         for position in ("TE", "K")
     }
 
-    ctx, _ = await run_streamer(league, season=SeasonData(starts, {}, pool))
+    season = SeasonData(starts, {}, pool, *pickups_for(starts))
+
+    ctx, _ = await run_streamer(league, season=season)
 
     messages = sent(ctx)
     assert len(messages) > 1
@@ -778,7 +950,7 @@ async def test_a_long_award_is_split_into_messages_under_the_limit():
 @pytest.mark.asyncio
 async def test_the_year_asked_for_is_the_season_that_is_loaded():
     ctx, _ = await run_streamer(
-        command_league(), season=SeasonData({}, {}, {}), year=2024
+        command_league(), season=SeasonData({}, {}, {}, {}, {}), year=2024
     )
 
     ctx.get_league.assert_called_once_with(2024)
@@ -786,7 +958,7 @@ async def test_the_year_asked_for_is_the_season_that_is_loaded():
 
 @pytest.mark.asyncio
 async def test_no_year_loads_the_current_season():
-    ctx, _ = await run_streamer(command_league(), season=SeasonData({}, {}, {}))
+    ctx, _ = await run_streamer(command_league(), season=SeasonData({}, {}, {}, {}, {}))
 
     ctx.get_league.assert_called_once_with(None)
 
@@ -794,7 +966,7 @@ async def test_no_year_loads_the_current_season():
 @pytest.mark.asyncio
 async def test_the_header_names_the_season_that_was_loaded():
     ctx, _ = await run_streamer(
-        command_league(year=2024), season=SeasonData({}, {}, {}), year=2024
+        command_league(year=2024), season=SeasonData({}, {}, {}, {}, {}), year=2024
     )
 
     assert sent(ctx)[0].startswith("**Best Streamer 2024, after week 15**")
@@ -943,7 +1115,7 @@ async def test_a_response_that_is_not_as_expected_posts_nothing_but_a_note():
 @pytest.mark.asyncio
 async def test_the_command_keeps_the_kicker_when_the_settings_list_is_short():
     ctx, collect = await run_streamer(
-        command_league(slots={"TE": 1, "K": 1}), season=SeasonData({}, {}, {})
+        command_league(slots={"TE": 1, "K": 1}), season=SeasonData({}, {}, {}, {}, {})
     )
 
     assert collect.call_args.args[1] == ["TE", "K"]

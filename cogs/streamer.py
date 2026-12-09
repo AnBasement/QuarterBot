@@ -1,5 +1,5 @@
-"""!streamer: the Best Streamer award, who got the most out of streaming D/ST,
-K, TE and QB over the regular season."""
+"""!streamer: the Best Streamer award, who got the most out of the D/ST, K, TE
+and QB they picked up over the regular season."""
 
 import asyncio
 import json
@@ -25,10 +25,9 @@ from data.messages import (
 
 POSITIONS = {"QB": 0, "TE": 6, "K": 17, "D/ST": 16}  # position -> ESPN slot ID
 OP_SLOT_ID = 7  # the superflex slot, which can hold a quarterback
-MAX_RUN = 2  # a start in a run of this many weeks or fewer counts as streaming
+STARTS_PER_PICKUP = 2  # how many starts of a picked-up player count
 REPLACEMENT_SIZE = 3  # how many best-projected free agents set the replacement
-MIN_STREAMED_STARTS = 6  # streamed starts needed to qualify in a position
-MIN_POSITIONS = 2  # positions a manager must qualify in to be ranked overall
+MIN_STARTS = 8  # counted starts needed to be ranked
 
 
 class PoolPlayer(NamedTuple):
@@ -48,7 +47,8 @@ class Start(NamedTuple):
 
 
 class StreamedStart(NamedTuple):
-    """A start in a short run, compared with the replacement that week."""
+    """A counted start (one of the first of a pickup), compared with the
+    replacement that week."""
 
     team_id: int
     position: str
@@ -105,27 +105,48 @@ def usable_positions(slot_counts: dict[str, int]) -> tuple[list[str], list[str]]
     return used, reasons
 
 
-def streamed_weeks(player_by_week: dict[int, int]) -> list[int]:
-    """The weeks in which a manager's starter belonged to a run of MAX_RUN weeks
-    or fewer. Input: week -> player ID for one manager and one position. A run is
-    the same player in consecutive weeks."""
-    streamed: list[int] = []
-    run: list[int] = []  # the weeks of the run we are in the middle of
+def pickup_week(
+    player: int,
+    week: int,
+    roster_by_week: dict[int, set[int]],
+    added_by_week: dict[int, set[int]],
+) -> int | None:
+    """The first week of the player's current time on the roster, if that time
+    began with a pickup, else None. Both inputs are for one manager: week ->
+    the IDs of the players on the roster, and of those added that week.
+
+    Only the add that brought the player onto the roster counts. A player who is
+    dropped and added again within one week is on the roster at the end of both
+    weeks, so the stay never ends and the re-add is not a new pickup."""
+    first = week
+    gone = 0  # the last week the player was not on the roster
+    for earlier in sorted((w for w in roster_by_week if w < week), reverse=True):
+        if player not in roster_by_week[earlier]:
+            gone = earlier
+            break
+        first = earlier
+    added = any(
+        player in added_by_week.get(w, set()) for w in range(gone + 1, first + 1)
+    )
+    return first if added else None
+
+
+def counted_weeks(
+    player_by_week: dict[int, int],
+    roster_by_week: dict[int, set[int]],
+    added_by_week: dict[int, set[int]],
+) -> list[int]:
+    """The weeks that count: the first STARTS_PER_PICKUP starts of each pickup.
+    player_by_week is week -> starter for one manager and one position."""
+    counted: list[int] = []
+    used: Counter[tuple[int, int]] = Counter()  # (player, pickup week) -> starts
     for week in sorted(player_by_week):
-        continues = (
-            run
-            and week == run[-1] + 1
-            and player_by_week[week] == player_by_week[run[-1]]
-        )
-        if continues:
-            run.append(week)
-        else:
-            if len(run) <= MAX_RUN:
-                streamed += run
-            run = [week]
-    if len(run) <= MAX_RUN:  # the last run is never closed by a new player
-        streamed += run
-    return streamed
+        player = player_by_week[week]
+        pickup = pickup_week(player, week, roster_by_week, added_by_week)
+        if pickup is not None and used[(player, pickup)] < STARTS_PER_PICKUP:
+            used[(player, pickup)] += 1
+            counted.append(week)
+    return counted
 
 
 def replacement_points(pool: list[PoolPlayer], rostered: set[int]) -> float | None:
@@ -153,17 +174,28 @@ def streamed_starts(
     starts: dict[tuple[int, str], dict[int, Start]],
     rostered: dict[tuple[int, str], set[int]],
     pool: dict[tuple[int, str], list[PoolPlayer]],
+    rosters: dict[int, dict[int, set[int]]],
+    added: dict[int, set[tuple[int, int]]],
 ) -> list[StreamedStart]:
-    """Every streamed start of the season, with its points over the replacement.
+    """Every counted start of the season (the first starts of each pickup), with
+    its points over the replacement.
 
     starts: (team ID, position) -> week -> the starter. rostered and pool:
     (week, position) -> the player IDs on any roster that week, and ESPN's list of
-    players. A week with no replacement (no free agents) is left out."""
+    players. rosters: team ID -> week -> the IDs on its roster. added: week ->
+    (team ID, player ID) pairs added from waivers or free agency. A week with no
+    replacement (no free agents) is left out."""
     replacements: dict[tuple[int, str], float | None] = {}
     result: list[StreamedStart] = []
     for (team_id, position), by_week in starts.items():
-        weeks = streamed_weeks(
-            {week: start.player_id for week, start in by_week.items()}
+        added_by_team = {
+            week: {player for team, player in pairs if team == team_id}
+            for week, pairs in added.items()
+        }
+        weeks = counted_weeks(
+            {week: start.player_id for week, start in by_week.items()},
+            rosters.get(team_id, {}),
+            added_by_team,
         )
         for week in weeks:
             key = (week, position)
@@ -191,34 +223,38 @@ def streamed_starts(
 def position_scores(
     streamed: list[StreamedStart],
 ) -> dict[int, dict[str, tuple[float, int]]]:
-    """Each manager's score in the positions where they qualified: the average
-    points over the replacement per streamed start, and how many starts that is.
+    """Each manager's score in each position: the average points over the
+    replacement per counted start, and how many starts that is.
     scores[team ID][position] = (average, count)."""
     groups: defaultdict[tuple[int, str], list[float]] = defaultdict(list)
     for start in streamed:
         groups[(start.team_id, start.position)].append(start.over)
     scores: dict[int, dict[str, tuple[float, int]]] = defaultdict(dict)
     for (team_id, position), overs in groups.items():
-        if len(overs) >= MIN_STREAMED_STARTS:
-            scores[team_id][position] = (sum(overs) / len(overs), len(overs))
+        scores[team_id][position] = (sum(overs) / len(overs), len(overs))
     return dict(scores)
+
+
+def start_count(by_position: dict[str, tuple[float, int]]) -> int:
+    """How many counted starts a manager has across all positions."""
+    return sum(count for _, count in by_position.values())
 
 
 def overall_ranking(
     scores: dict[int, dict[str, tuple[float, int]]],
 ) -> list[tuple[int, float, dict[str, tuple[float, int]]]]:
-    """Managers who qualified in MIN_POSITIONS or more positions, best first, as
-    (team ID, overall score, their position scores). The overall score is the
-    average of the position scores. Equal scores (as shown, to two decimals) are
-    split by the number of positions, so streaming more positions only breaks a
-    tie, it never adds points."""
+    """Managers with MIN_STARTS or more counted starts, best first, as (team ID,
+    overall score, their position scores). The overall score is the average over
+    all their counted starts. Equal scores (as shown, to two decimals) are split
+    by the number of starts."""
     ranked = []
     for team_id, by_position in scores.items():
-        if len(by_position) < MIN_POSITIONS:
+        total = start_count(by_position)
+        if total < MIN_STARTS:
             continue
-        average = sum(score for score, _ in by_position.values()) / len(by_position)
+        average = sum(score * count for score, count in by_position.values()) / total
         ranked.append((team_id, average, by_position))
-    ranked.sort(key=lambda row: (round(row[1], 2), len(row[2])), reverse=True)
+    ranked.sort(key=lambda row: (round(row[1], 2), start_count(row[2])), reverse=True)
     return ranked
 
 
@@ -256,6 +292,8 @@ class SeasonData(NamedTuple):
     starts: dict[tuple[int, str], dict[int, Start]]  # (team ID, position) -> week
     rostered: dict[tuple[int, str], set[int]]  # (week, position) -> player IDs
     pool: dict[tuple[int, str], list[PoolPlayer]]  # (week, position) -> ESPN's list
+    rosters: dict[int, dict[int, set[int]]]  # team ID -> week -> player IDs
+    added: dict[int, set[tuple[int, int]]]  # week -> (team ID, player ID) added
 
 
 def fetch_pool(league: League, week: int, position: str) -> list[PoolPlayer]:
@@ -301,18 +339,48 @@ def fetch_pool(league: League, week: int, position: str) -> list[PoolPlayer]:
     return pool
 
 
+def fetch_added(league: League, week: int) -> set[tuple[int, int]]:
+    """(team ID, player ID) for every player added from waivers or free agency
+    in `week`. Drafts and trades aren't included. Blocking. Raises
+    StreamerFetchError if ESPN's answer is not shaped as expected.
+
+    league.recent_activity() can't be used: ESPN has no activity for past
+    seasons."""
+    filters = {"transactions": {"filterType": {"value": ["FREEAGENT", "WAIVER"]}}}
+    data = league.espn_request.league_get(
+        params={"view": "mTransactions2", "scoringPeriodId": week},
+        headers={"x-fantasy-filter": json.dumps(filters)},
+    )
+    try:
+        return {
+            (move["teamId"], item["playerId"])
+            for move in data["transactions"]
+            if move["status"] == "EXECUTED"
+            for item in move["items"]
+            if item["type"] == "ADD"
+        }
+    except (KeyError, TypeError) as exc:
+        raise StreamerFetchError(
+            f"ESPN's transactions for week {week} were not as expected: {exc!r}"
+        ) from exc
+
+
 def collect_season(league: League, positions: list[str], last_week: int) -> SeasonData:
     """Everything the award needs from ESPN for weeks 1 to `last_week`. Blocking:
     call it through asyncio.to_thread()."""
     starts: dict[tuple[int, str], dict[int, Start]] = defaultdict(dict)
     rostered: dict[tuple[int, str], set[int]] = defaultdict(set)
     pool: dict[tuple[int, str], list[PoolPlayer]] = {}
+    rosters: dict[int, dict[int, set[int]]] = defaultdict(dict)
+    added: dict[int, set[tuple[int, int]]] = {}
     for week in range(1, last_week + 1):
         for box in league.box_scores(week):
             for team, lineup in (
                 (box.home_team, box.home_lineup),
                 (box.away_team, box.away_lineup),
             ):
+                if lineup:  # a fantasy bye has no lineup and no real team
+                    rosters[team.team_id][week] = {p.playerId for p in lineup}
                 for player in lineup:
                     if player.position in positions:
                         rostered[(week, player.position)].add(player.playerId)
@@ -332,7 +400,8 @@ def collect_season(league: League, positions: list[str], last_week: int) -> Seas
                         )
         for position in positions:
             pool[(week, position)] = fetch_pool(league, week, position)
-    return SeasonData(dict(starts), dict(rostered), pool)
+        added[week] = fetch_added(league, week)
+    return SeasonData(dict(starts), dict(rostered), pool, dict(rosters), added)
 
 
 def streamer_lines(
@@ -386,7 +455,9 @@ async def streamed_for(
 ) -> list[StreamedStart]:
     """Reads weeks 1 to last_week from ESPN and returns the streamed starts."""
     data = await asyncio.to_thread(collect_season, league, positions, last_week)
-    return streamed_starts(data.starts, data.rostered, data.pool)
+    return streamed_starts(
+        data.starts, data.rostered, data.pool, data.rosters, data.added
+    )
 
 
 class Streamer(commands.Cog):
