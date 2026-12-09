@@ -181,6 +181,10 @@ class Transactions(commands.Cog):
             self.league = league
         else:
             league = self.league
+        if self.last_date is not None:
+            latest = await asyncio.to_thread(fetch_latest_move_date, league)
+            if latest is None or latest <= self.last_date:
+                return
         activities = await asyncio.to_thread(
             league.recent_activity, ACTIVITY_FETCH_SIZE
         )
