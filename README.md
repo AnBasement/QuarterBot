@@ -69,13 +69,13 @@ Dividing by the league average in step 2 normalizes the number so `1.0` always m
 
 ### Best Streamer award
 
-`!streamer` posts the Best Streamer ranking: which manager is getting the most out of streaming D/ST, K, TE and QB, meaning picking up a player for a week or two instead of holding him. Anyone can run it. It counts the weeks played so far (so early in the season few managers qualify yet), reads them from ESPN and writes nothing to the spreadsheet.
+`!streamer` posts the Best Streamer ranking: which manager is getting the most out of the D/ST, K, TE and QB they pick up. Anyone can run it. It counts the weeks played so far (so early in the season few managers qualify yet), reads them from ESPN and writes nothing to the spreadsheet.
 
-- A **streamed start** is a start in a run of two weeks or less with the same player. Each one is compared with the **waiver wire** that week: the average points of the three best-projected free agents at the position (by ESPN's last projection before their game)
-- A manager qualifies in a position with at least 6 streamed starts. Their score there is the average points over the waiver wire per streamed start
-- The overall ranking is the average of a manager's position scores, for managers who qualified in at least two positions. Streaming more positions gives no bonus, it only breaks a tie
-- Also posted: the best single pickup, the manager with the most streamed starts above the waiver wire, and the best streaming week
-- It measures results, not decisions: a lost waiver claim can't be seen, and quarterback streams include injury cover
+- Each time a player is added from waivers or free agency, their **first two starts** count. Byes, injuries and benchings don't start a new count, but dropping and adding the player again does. Drafted and traded players don't count unless dropped and added again
+- Each counted start is compared with the **waiver wire** that week: the average points of the three best-projected free agents at the position (by ESPN's last projection before their game)
+- A manager's score is the average over all their counted starts, for managers with at least 8
+- Also posted: the best single pickup, the manager with the most counted starts above the waiver wire, and the best streaming week
+- It measures results, not decisions: a lost waiver claim can't be seen, and quarterback pickups include injury cover
 - Positions your league doesn't start are skipped. Positions with more than one starter (two QBs, two TEs, or a superflex slot for QB) aren't supported yet and are left out, with a note
 - `!streamer 2024` shows a finished season. Tested on 2020 and later; earlier seasons may work too, but haven't been tried
 
