@@ -71,7 +71,7 @@ Dividing by the league average in step 2 normalizes the number so `1.0` always m
 
 `!streamer` posts the Best Streamer ranking: which manager is getting the most out of the D/ST, K, TE and QB they pick up. Anyone can run it. It counts the weeks played so far (so early in the season few managers qualify yet), reads them from ESPN and writes nothing to the spreadsheet.
 
-- Each time a player is added from waivers or free agency, their **first two starts** count. Byes, injuries and benchings don't start a new count, but dropping and adding the player again does. Drafted and traded players don't count unless dropped and added again
+- Each time a player is added from waivers or free agency, their **first two starts** count. Byes, injuries and benchings don't start a new count. Dropping a player and adding him again in a later week does, but dropping and re-adding him within the same week doesn't. Drafted and traded players don't count unless dropped and added again
 - Each counted start is compared with the **waiver wire** that week: the average points of the three best-projected free agents at the position (by ESPN's last projection before their game)
 - A manager's score is the average over all their counted starts, for managers with at least 8
 - Also posted: the best single pickup, the manager with the most counted starts above the waiver wire, and the best streaming week

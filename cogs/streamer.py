@@ -113,7 +113,11 @@ def pickup_week(
 ) -> int | None:
     """The first week of the player's current time on the roster, if that time
     began with a pickup, else None. Both inputs are for one manager: week ->
-    the IDs of the players on the roster, and of those added that week."""
+    the IDs of the players on the roster, and of those added that week.
+
+    Only the add that brought the player onto the roster counts. A player who is
+    dropped and added again within one week is on the roster at the end of both
+    weeks, so the stay never ends and the re-add is not a new pickup."""
     first = week
     gone = 0  # the last week the player was not on the roster
     for earlier in sorted((w for w in roster_by_week if w < week), reverse=True):
