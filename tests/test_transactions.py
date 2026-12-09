@@ -1,16 +1,21 @@
 """Tests for cogs/transactions.py."""
 
+import json
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import discord
 import pytest
+from espn_api.football import League
 
 from cogs import transactions
 from cogs.transactions import (
+    ACTIVITY_MESSAGE_TYPES,
     CHECK_SECONDS,
     ERROR_BACKOFF_SECONDS,
     Transactions,
+    fetch_latest_move_date,
     format_activity,
     new_activities,
 )
@@ -110,6 +115,10 @@ def make_cog(monkeypatch, activities, last_date):
     cog.bot = MagicMock()
     cog.league = MagicMock()
     cog.league.recent_activity.return_value = activities
+    # The one-request peek at the newest move: answers with the same dates.
+    cog.league.espn_request.league_get.return_value = {
+        "topics": [{"date": a.date} for a in activities]
+    }
     cog.last_date = None
     cog._failing = False
     cog._load_last_date = AsyncMock(return_value=last_date)
@@ -151,6 +160,85 @@ async def test_nothing_new_saves_nothing(monkeypatch):
 
     channel.send.assert_not_awaited()
     cog._save_last_date.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_quiet_check_skips_the_full_fetch(monkeypatch):
+    """Nothing new: the expensive recent_activity() must not be called at all."""
+    cog, channel = make_cog(monkeypatch, [drop(100, "Old")], 100)
+
+    await cog.check_once()
+
+    cog.league.recent_activity.assert_not_called()
+    channel.send.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_no_moves_at_all_skips_the_full_fetch(monkeypatch):
+    """A league with no moves saves 0 as its date. 0 still counts as a saved
+    date, and an empty answer from ESPN must not crash the comparison."""
+    cog, channel = make_cog(monkeypatch, [], 0)
+
+    await cog.check_once()
+
+    cog.league.recent_activity.assert_not_called()
+    channel.send.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_newer_move_does_the_full_fetch(monkeypatch):
+    """The peek must let a new move through, or the bot goes quiet."""
+    cog, channel = make_cog(monkeypatch, [drop(200, "New")], 100)
+
+    await cog.check_once()
+
+    cog.league.recent_activity.assert_called_once()
+    channel.send.assert_awaited_once_with("➖ Aces dropped New")
+
+
+def request_filter(league_get):
+    """The filter a mocked league_get was asked to send, as a dictionary."""
+    return json.loads(league_get.call_args.kwargs["headers"]["x-fantasy-filter"])
+
+
+def test_latest_move_date_is_the_newest_or_none():
+    league = MagicMock()
+    league.espn_request.league_get.return_value = {
+        "topics": [{"date": 100}, {"date": 300}, {"date": 200}]
+    }
+    assert fetch_latest_move_date(league) == 300
+
+    league.espn_request.league_get.return_value = {"topics": []}
+    assert fetch_latest_move_date(league) is None
+
+
+def test_latest_move_date_asks_for_the_same_moves():
+    """The peek must ask for the same kinds of moves as espn_api's own
+    recent_activity(), only one of them. Otherwise a move the full fetch
+    filters out would look new every minute."""
+    ours = MagicMock()
+    ours.espn_request.league_get.return_value = {"topics": []}
+    fetch_latest_move_date(ours)
+
+    # Run the library's own function on a stand-in league, to see what it sends.
+    library: Any = SimpleNamespace(year=2026, espn_request=MagicMock())
+    library.espn_request.league_get.return_value = {"topics": []}
+    League.recent_activity(library, 25)
+
+    ours_filter = request_filter(ours.espn_request.league_get)
+    library_filter = request_filter(library.espn_request.league_get)
+    assert ours_filter["topics"]["limit"] == 1
+    assert ours_filter["topics"]["filterIncludeMessageTypeIds"]["value"] == (
+        ACTIVITY_MESSAGE_TYPES
+    )
+    library_filter["topics"]["limit"] = 1  # the only difference we want
+    assert ours_filter == library_filter
+    assert ours.espn_request.league_get.call_args.kwargs["extend"] == (
+        library.espn_request.league_get.call_args.kwargs["extend"]
+    )
+    assert ours.espn_request.league_get.call_args.kwargs["params"] == (
+        library.espn_request.league_get.call_args.kwargs["params"]
+    )
 
 
 @pytest.mark.asyncio

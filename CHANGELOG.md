@@ -6,6 +6,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and th
 
 ## [Unreleased]
 
+### Changed
+- The transactions check asks ESPN for the newest move first and fetches the full list only when there's something new, cutting about 55 requests a minute down to one and with it most of the bot's outbound bandwidth
+
 ## [1.5.0] - 08-12-2026
 
 ### Added

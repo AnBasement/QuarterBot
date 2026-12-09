@@ -1,6 +1,7 @@
 """Posts every add, drop, waiver claim and completed trade in the ESPN league."""
 
 import asyncio
+import json
 import logging
 from typing import Any
 
@@ -28,6 +29,9 @@ ERROR_BACKOFF_SECONDS = 600  # wait after a failed check
 # Moves fetched per check. If more than this happen between two checks (e.g.
 # while the bot is down), the oldest ones are never posted.
 ACTIVITY_FETCH_SIZE = 25
+# ESPN's codes for adds, drops, waiver claims and trades. The same ones
+# league.recent_activity() asks for.
+ACTIVITY_MESSAGE_TYPES = [178, 180, 179, 239, 181, 244]
 STATE_TAB = "Transactions"  # tab in the pick'em spreadsheet
 
 
@@ -81,6 +85,31 @@ def new_activities(activities: list[Any], last_date: int) -> list[Any]:
     """The activities newer than last_date, oldest first."""
     newer = [activity for activity in activities if activity.date > last_date]
     return sorted(newer, key=lambda activity: activity.date)
+
+
+def fetch_latest_move_date(league: League) -> int | None:
+    """The date of the league's newest move, or None if there are no moves.
+
+    One request. league.recent_activity() makes many more, since it also looks
+    up the players. Blocking: call it through asyncio.to_thread().
+    """
+    filters = {
+        "topics": {
+            "filterType": {"value": ["ACTIVITY_TRANSACTIONS"]},
+            "limit": 1,
+            "limitPerMessageSet": {"value": 25},
+            "offset": 0,
+            "sortMessageDate": {"sortPriority": 1, "sortAsc": False},
+            "sortFor": {"sortPriority": 2, "sortAsc": False},
+            "filterIncludeMessageTypeIds": {"value": ACTIVITY_MESSAGE_TYPES},
+        }
+    }
+    data = league.espn_request.league_get(
+        extend="/communication/",
+        params={"view": "kona_league_communication"},
+        headers={"x-fantasy-filter": json.dumps(filters)},
+    )
+    return max((topic["date"] for topic in data["topics"]), default=None)
 
 
 class Transactions(commands.Cog):
@@ -152,6 +181,10 @@ class Transactions(commands.Cog):
             self.league = league
         else:
             league = self.league
+        if self.last_date is not None:
+            latest = await asyncio.to_thread(fetch_latest_move_date, league)
+            if latest is None or latest <= self.last_date:
+                return
         activities = await asyncio.to_thread(
             league.recent_activity, ACTIVITY_FETCH_SIZE
         )
