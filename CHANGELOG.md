@@ -6,6 +6,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and th
 
 ## [Unreleased]
 
+## [1.5.1] - 10-12-2026
+
 ### Changed
 - `!streamer` has a fairer rule: each time you add a player from waivers or free agency, the first two starts count, whether you keep the player or not. Teams are ranked by one average over all those starts, with at least 8 needed. The "nobody ranked" message is reworded to match (`STREAMER_NO_RANKING_MESSAGE`)
 - The transactions check asks ESPN for the newest move first and fetches the full list only when there's something new, cutting about 55 requests a minute down to one and with it most of the bot's outbound bandwidth
@@ -161,5 +163,6 @@ The first public release. Before this, the bot ran privately for one league.
 - A reaction that isn't one of the game's two teams (e.g. 👍, or the wrong team) no longer replaces a player's pick on export
 - Without `discord_ids.json` (or with a broken one), injury warnings stopped completely. They now go out as one general `@everyone` message
 
-[Unreleased]: https://github.com/AnBasement/QuarterBot/compare/v1.5.0...HEAD
+[Unreleased]: https://github.com/AnBasement/QuarterBot/compare/v1.5.1...HEAD
+[1.5.1]: https://github.com/AnBasement/QuarterBot/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/AnBasement/QuarterBot/releases/tag/v1.5.0
