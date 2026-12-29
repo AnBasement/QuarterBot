@@ -603,12 +603,17 @@ class FantasyReminders(commands.Cog):
                     if now < reminder_time:
                         sleep_seconds: float = (reminder_time - now).total_seconds()
                         await asyncio.sleep(sleep_seconds)
-                    elif self._too_late_for_tuesday_messages(now, reminder_time):
-                        self.last_sent_date = today
 
                     if self.last_sent_date is None:
                         # First check since the bot started: ask the spreadsheet.
                         self.last_sent_date = await self._load_last_sent()
+
+                    if self.last_sent_date != today and self._too_late_for_tuesday_messages(
+                        now, reminder_time
+                    ):
+                        # The spreadsheet has no answer for today and it is far past 18:00:
+                        # assume the messages went out. Only a guess, so it is not saved.
+                        self.last_sent_date = today
 
                     if self.last_sent_date != today:
                         if channel:

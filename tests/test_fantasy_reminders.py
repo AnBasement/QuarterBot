@@ -876,6 +876,25 @@ class TestTuesdayRestart:
         cog._send_tuesday_messages.assert_not_awaited()
         # Assuming it went out is a guess: it must not be written down.
         cog._save_last_sent.assert_not_awaited()
+        # The spreadsheet is asked first; the guess only fills the gap.
+        cog._load_last_sent.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_late_restart_with_unreadable_spreadsheet_is_not_assumed_sent(
+        self, mock_bot, mock_channel
+    ):
+        # A read that failed at 18:58 is retried at 19:03. The retry must read
+        # again (and fail again here), not skip the read because it is late.
+        cog = await run_one_tuesday_iteration(
+            mock_bot,
+            mock_channel,
+            19,
+            3,
+            load_error=requests.exceptions.ConnectionError("down"),
+        )
+        cog._load_last_sent.assert_awaited_once()
+        cog._notify_admin.assert_awaited_once()
+        cog._send_tuesday_messages.assert_not_awaited()
 
     @pytest.mark.asyncio
     async def test_restart_inside_the_late_limit_hour_does_not_resend(
