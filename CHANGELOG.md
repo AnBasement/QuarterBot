@@ -6,6 +6,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and th
 
 ## [Unreleased]
 
+### Fixed
+- Win and loss streaks in the weekly recap now continue into the playoff weeks. They used ESPN's regular-season record, so from week 16 on they stayed frozen at the last regular-season value. Every game counts, lower bracket included, and a tie ends a streak
+
 ## [1.6.0] - 29-12-2026
 
 ### Added

@@ -10,7 +10,7 @@ import gspread.exceptions
 from gspread.worksheet import Worksheet
 from discord.ext import commands
 import discord
-from cogs.ppr import PPR
+from cogs.ppr import PPR, PLAYED
 from cogs.sheets import get_or_create_tab
 from cogs.streamer import Streamer
 from core.errors import PPRFetchError, PPRSnapshotError, StreamerFetchError, SheetsError
@@ -179,13 +179,17 @@ class FantasyReminders(commands.Cog):
             logger.warning("Failed to send admin warning in FantasyReminders: %s", exc)
 
     def _current_streak(self, team) -> tuple[str | None, int]:
-        """("W" or "L", length) of a team's current streak, or (None, 0)."""
-        length = getattr(team, "streak_length", 0)
-        streak_type = getattr(team, "streak_type", "")
-        if not length or not streak_type:
+        """("W" or "L", length) of a team's current streak over all games played,
+        playoffs included, or (None, 0). A tie ends a streak."""
+        played = [outcome for outcome in team.outcomes if outcome in PLAYED]
+        if not played or played[-1] == "T":
             return None, 0
-        last = "W" if streak_type.upper().startswith("WIN") else "L"
-        return last, length
+        length = 0
+        for outcome in reversed(played):
+            if outcome != played[-1]:
+                break
+            length += 1
+        return played[-1], length
 
     async def build_matchup_digest(
         self, channel: discord.TextChannel, league: League

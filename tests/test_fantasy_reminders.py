@@ -122,8 +122,7 @@ class TestFantasyReminders:
         team.wins = 10
         team.losses = 4
         team.points_for = 1234.56
-        team.streak_length = 0
-        team.streak_type = ""
+        team.outcomes = []
 
         box = Mock()
         box.home_team = team
@@ -152,6 +151,16 @@ class TestFantasyReminders:
         assert "**The League 2031**" in sent_message
 
 
+def streak_outcomes(streak_type: str, streak_length: int) -> list[str]:
+    """A team's outcomes (espn_api's `team.outcomes`: one entry per week, "U"
+    for a week not played yet) that end in the given streak."""
+    if not streak_length:
+        return []
+    letter = "W" if streak_type.upper().startswith("WIN") else "L"
+    other = "L" if letter == "W" else "W"
+    return [other] + [letter] * streak_length + ["U"]
+
+
 def make_digest_team(
     name: str, wins: int, streak_type: str = "", streak_length: int = 0
 ) -> Mock:
@@ -160,8 +169,7 @@ def make_digest_team(
     team.wins = wins
     team.losses = 14 - wins
     team.points_for = 1000.0
-    team.streak_length = streak_length
-    team.streak_type = streak_type
+    team.outcomes = streak_outcomes(streak_type, streak_length)
     return team
 
 
@@ -1563,3 +1571,64 @@ class TestBracketLabels:
         lines = self.make_cog(mock_bot)._award_lines([box])
 
         assert any(NAILBITER_LABEL in line for line in lines)
+
+
+class TestStreaks:
+    """Streaks are counted from every game played, playoffs included. ESPN's own
+    streak fields stop at the end of the regular season."""
+
+    @staticmethod
+    def make_cog(mock_bot):
+        with patch.object(FantasyReminders, "reminder_scheduler", return_value=None):
+            return FantasyReminders(mock_bot)
+
+    def streak(self, mock_bot, outcomes: str) -> tuple:
+        team = make_digest_team("Alpha", 8)
+        team.outcomes = list(outcomes)
+        return self.make_cog(mock_bot)._current_streak(team)
+
+    def test_a_playoff_win_continues_a_regular_season_streak(self, mock_bot):
+        # Fifteen regular season weeks ending in 6 wins, then a playoff win.
+        assert self.streak(mock_bot, "LWWWWWWWLWWWWWWWU") == ("W", 7)
+
+    def test_a_playoff_loss_ends_a_win_streak(self, mock_bot):
+        assert self.streak(mock_bot, "LLWWWLWWWLWLWWWLU") == ("L", 1)
+
+    def test_a_tie_ends_a_streak(self, mock_bot):
+        assert self.streak(mock_bot, "WWWT") == (None, 0)
+        # ...and the games before it don't count towards what follows.
+        assert self.streak(mock_bot, "WWWTWW") == ("W", 2)
+
+    def test_weeks_not_played_are_skipped(self, mock_bot):
+        assert self.streak(mock_bot, "LWWWUU") == ("W", 3)
+
+    def test_a_team_without_games_has_no_streak(self, mock_bot):
+        assert self.streak(mock_bot, "") == (None, 0)
+        assert self.streak(mock_bot, "UUU") == (None, 0)
+
+    def test_the_streak_lines_use_the_outcomes_not_espns_stale_numbers(self, mock_bot):
+        # ESPN still says WIN 6 and WIN 3, as it does from week 16 on.
+        won_again = make_digest_team("Stavanger", 10, "WIN", 6)
+        won_again.outcomes = list("LWWWWWWWLWWWWWWWU")
+        lost = make_digest_team("Storhaug", 9, "WIN", 3)
+        lost.outcomes = list("LLWWWLWWWLWLWWWLU")
+        league = Mock()
+        league.teams = [won_again, lost]
+
+        lines = self.make_cog(mock_bot)._streak_lines(
+            league, "W", "Streaks:", "{name} ({run})"
+        )
+
+        assert lines == ["Streaks: Stavanger (7)"]
+
+    def test_a_streak_of_two_is_not_shown_and_three_is(self, mock_bot):
+        two = make_digest_team("Two", 8, "WIN", 2)
+        three = make_digest_team("Three", 8, "WIN", 3)
+        league = Mock()
+        league.teams = [two, three]
+
+        lines = self.make_cog(mock_bot)._streak_lines(
+            league, "W", "Streaks:", "{name} ({run})"
+        )
+
+        assert lines == ["Streaks: Three (3)"]
