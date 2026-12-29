@@ -126,6 +126,13 @@ RECAP_HEADER_TEMPLATE = _message(
     "RECAP_HEADER_TEMPLATE", "**Weekly recap (Week {week}):**"
 )
 NO_GAMES_RECAP_LABEL = _message("NO_GAMES_RECAP_LABEL", "- No games to recap.")
+# Playoff bracket labels, put in front of a game in the recap and preview
+BRACKET_FINAL_LABEL = _message("BRACKET_FINAL_LABEL", "Final")
+BRACKET_UPPER_LABEL = _message("BRACKET_UPPER_LABEL", "Upper bracket")
+BRACKET_UPPER_CONSOLATION_LABEL = _message(
+    "BRACKET_UPPER_CONSOLATION_LABEL", "Upper consolation"
+)
+BRACKET_LOWER_LABEL = _message("BRACKET_LOWER_LABEL", "Lower bracket")
 
 # Award values, e.g. "Team X (142.30)"
 SCORE_SUMMARY_TEMPLATE = _message("SCORE_SUMMARY_TEMPLATE", "{team} ({score:.2f})")

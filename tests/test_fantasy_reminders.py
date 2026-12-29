@@ -8,12 +8,17 @@ import pytz
 import requests
 
 from cogs.fantasy_reminders import SECTION_DIVIDER, FantasyReminders, setup
+from data.config import FANTASY_FINAL_WEEK
 from cogs.ppr import PPR
 from cogs.streamer import Streamer
 from data.channel_ids import ADMIN_CHANNEL_ID, REMINDER_CHANNEL_ID
 from core.errors import PPRFetchError, StreamerFetchError
 from data.messages import (
     BENCH_AWARD_LABEL,
+    BRACKET_FINAL_LABEL,
+    BRACKET_LOWER_LABEL,
+    BRACKET_UPPER_CONSOLATION_LABEL,
+    BRACKET_UPPER_LABEL,
     LOSS_STREAKS_HEADER_LABEL,
     LOWEST_SCORER_LABEL,
     NAILBITER_LABEL,
@@ -202,8 +207,10 @@ def make_box(
     away_bench: float = 0.0,
     home_projected: float = 100.0,
     away_projected: float = 100.0,
+    matchup_type: str = "NONE",
 ) -> Mock:
     box = Mock()
+    box.matchup_type = matchup_type
     box.home_team, box.away_team = home, away
     box.home_score, box.away_score = home_score, away_score
     box.home_lineup = [make_player(50.0, "QB"), make_player(home_bench, "BE")]
@@ -1326,3 +1333,62 @@ class TestDigestCommand:
 
         mock_channel.send.assert_not_called()
         assert "DIGEST_SECTIONS" in ctx.send.call_args.args[0]
+
+
+class TestBracketLabels:
+    """In the playoff weeks each game line starts with its bracket's label."""
+
+    @staticmethod
+    def make_cog(mock_bot) -> FantasyReminders:
+        with patch.object(FantasyReminders, "reminder_scheduler", return_value=None):
+            return FantasyReminders(mock_bot)
+
+    def results(self, mock_bot, matchup_type: str, week: int) -> str:
+        a, b = make_digest_team("Alpha", 6), make_digest_team("Bravo", 5)
+        box = make_box(a, b, 120.0, 100.0, matchup_type=matchup_type)
+        lines = self.make_cog(mock_bot)._results_lines([box], week)
+        return lines[-1]
+
+    def test_lower_bracket_is_labelled_before_the_bold_winner(self, mock_bot):
+        line = self.results(mock_bot, "LOSERS_CONSOLATION_LADDER", 16)
+        assert line == f"{BRACKET_LOWER_LABEL}: **Alpha (120.00)** – Bravo (100.00)"
+
+    def test_upper_bracket_game_in_the_final_week_is_the_final(self, mock_bot):
+        line = self.results(mock_bot, "WINNERS_BRACKET", FANTASY_FINAL_WEEK)
+        assert line.startswith(f"{BRACKET_FINAL_LABEL}: ")
+
+    def test_upper_bracket_game_before_the_final_week_is_not_the_final(self, mock_bot):
+        line = self.results(mock_bot, "WINNERS_BRACKET", FANTASY_FINAL_WEEK - 1)
+        assert line.startswith(f"{BRACKET_UPPER_LABEL}: ")
+
+    def test_third_place_game_is_not_mistaken_for_the_final(self, mock_bot):
+        line = self.results(mock_bot, "WINNERS_CONSOLATION_LADDER", FANTASY_FINAL_WEEK)
+        assert line.startswith(f"{BRACKET_UPPER_CONSOLATION_LABEL}: ")
+
+    def test_regular_season_game_has_no_label(self, mock_bot):
+        line = self.results(mock_bot, "NONE", 5)
+        assert line == "**Alpha (120.00)** – Bravo (100.00)"
+
+    def test_unknown_matchup_type_has_no_label_and_does_not_crash(self, mock_bot):
+        line = self.results(mock_bot, "SOMETHING_NEW", FANTASY_FINAL_WEEK)
+        assert line == "**Alpha (120.00)** – Bravo (100.00)"
+
+    @pytest.mark.asyncio
+    async def test_preview_lines_are_labelled_too(self, mock_bot):
+        a, b = make_digest_team("Alpha", 6), make_digest_team("Bravo", 5)
+        league = Mock()
+        league.box_scores.return_value = [
+            make_box(a, b, 0.0, 0.0, matchup_type="LOSERS_CONSOLATION_LADDER")
+        ]
+
+        lines = await self.make_cog(mock_bot)._preview_lines(league, 16)
+
+        assert lines[-1].startswith(f"{BRACKET_LOWER_LABEL}: Bravo (5-9) @ Alpha")
+
+    def test_a_lower_bracket_game_can_still_win_the_nailbiter(self, mock_bot):
+        a, b = make_digest_team("Alpha", 6), make_digest_team("Bravo", 5)
+        box = make_box(a, b, 100.04, 100.0, matchup_type="LOSERS_CONSOLATION_LADDER")
+
+        lines = self.make_cog(mock_bot)._award_lines([box])
+
+        assert any(NAILBITER_LABEL in line for line in lines)

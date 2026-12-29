@@ -6,6 +6,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and th
 
 ## [Unreleased]
 
+### Added
+- In the playoff weeks, each game in the weekly recap and preview is labelled with its bracket (final, upper bracket, upper consolation, lower bracket). The four texts are `BRACKET_FINAL_LABEL`, `BRACKET_UPPER_LABEL`, `BRACKET_UPPER_CONSOLATION_LABEL` and `BRACKET_LOWER_LABEL`. The final is the upper-bracket game in `FANTASY_FINAL_WEEK`. Regular-season games have no label
+
 ## [1.5.1] - 10-12-2026
 
 ### Changed
