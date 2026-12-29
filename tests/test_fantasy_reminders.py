@@ -66,7 +66,7 @@ class TestFantasyReminders:
 
             assert cog.bot == mock_bot
             assert cog.league_tz.zone == "Europe/Oslo"
-            assert cog.last_waiver_week is None
+            assert cog.last_sent_date is None
 
     def test_player_kickoff_normalizes_naive_datetime(self, mock_bot):
         with patch.object(FantasyReminders, "reminder_scheduler", return_value=None):
@@ -784,10 +784,22 @@ class _StopLoop(BaseException):
 
 
 async def run_one_tuesday_iteration(
-    mock_bot, mock_channel, hour, minute, last_waiver_week=None
+    mock_bot,
+    mock_channel,
+    hour,
+    minute,
+    last_sent_date=None,
+    sheet_date=None,
+    load_error=None,
+    save_error=None,
 ):
     """Runs reminder_scheduler at a given Tuesday time (Oslo) until its first
-    long sleep, and returns the mocked _send_tuesday_messages."""
+    long sleep, and returns the cog. Its _send_tuesday_messages,
+    _load_last_sent, _save_last_sent and _notify_admin are mocks to assert on.
+
+    last_sent_date is what memory holds after a start (None for a fresh
+    restart); sheet_date is what the spreadsheet's tab says; load_error and
+    save_error make the tab raise."""
     import asyncio as real_asyncio
 
     now = pytz.timezone("Europe/Oslo").localize(datetime(2026, 9, 29, hour, minute))
@@ -799,7 +811,10 @@ async def run_one_tuesday_iteration(
     with patch.object(FantasyReminders, "reminder_scheduler", return_value=None):
         cog = FantasyReminders(mock_bot)
     cog._send_tuesday_messages = AsyncMock()
-    cog.last_waiver_week = last_waiver_week
+    cog._load_last_sent = AsyncMock(return_value=sheet_date, side_effect=load_error)
+    cog._save_last_sent = AsyncMock(side_effect=save_error)
+    cog._notify_admin = AsyncMock()
+    cog.last_sent_date = last_sent_date
     with (
         patch("cogs.fantasy_reminders.get_text_channel", return_value=mock_channel),
         patch("cogs.fantasy_reminders.datetime") as mock_datetime,
@@ -808,7 +823,7 @@ async def run_one_tuesday_iteration(
         mock_datetime.now.return_value = now
         with pytest.raises(_StopLoop):
             await cog.reminder_scheduler()
-    return cog._send_tuesday_messages
+    return cog
 
 
 class TestTuesdayRestart:
@@ -816,23 +831,112 @@ class TestTuesdayRestart:
 
     @pytest.mark.asyncio
     async def test_sends_shortly_after_18(self, mock_bot, mock_channel):
-        send = await run_one_tuesday_iteration(mock_bot, mock_channel, 18, 30)
-        send.assert_awaited_once()
+        cog = await run_one_tuesday_iteration(mock_bot, mock_channel, 18, 30)
+        cog._send_tuesday_messages.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_no_duplicate_when_already_sent_this_week(
         self, mock_bot, mock_channel
     ):
-        # 2026-09-29 is in ISO week 40.
-        send = await run_one_tuesday_iteration(
-            mock_bot, mock_channel, 18, 30, last_waiver_week=40
+        cog = await run_one_tuesday_iteration(
+            mock_bot, mock_channel, 18, 30, last_sent_date="2026-09-29"
         )
-        send.assert_not_awaited()
+        cog._send_tuesday_messages.assert_not_awaited()
 
     @pytest.mark.asyncio
     async def test_restart_late_evening_does_not_resend(self, mock_bot, mock_channel):
-        send = await run_one_tuesday_iteration(mock_bot, mock_channel, 22, 0)
-        send.assert_not_awaited()
+        cog = await run_one_tuesday_iteration(mock_bot, mock_channel, 22, 0)
+        cog._send_tuesday_messages.assert_not_awaited()
+        # Assuming it went out is a guess: it must not be written down.
+        cog._save_last_sent.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_restart_inside_the_late_limit_hour_does_not_resend(
+        self, mock_bot, mock_channel
+    ):
+        # The bug of 20-10-2026: sent at 18:00, restarted at 18:50. Memory is
+        # empty after the restart, so only the spreadsheet knows.
+        cog = await run_one_tuesday_iteration(
+            mock_bot, mock_channel, 18, 50, sheet_date="2026-09-29"
+        )
+        cog._send_tuesday_messages.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_sends_when_the_spreadsheet_has_last_week(
+        self, mock_bot, mock_channel
+    ):
+        cog = await run_one_tuesday_iteration(
+            mock_bot, mock_channel, 18, 30, sheet_date="2026-09-22"
+        )
+        cog._send_tuesday_messages.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_saves_the_date_after_sending(self, mock_bot, mock_channel):
+        cog = await run_one_tuesday_iteration(mock_bot, mock_channel, 18, 30)
+        cog._save_last_sent.assert_awaited_once_with("2026-09-29")
+
+    @pytest.mark.asyncio
+    async def test_failed_save_does_not_resend(self, mock_bot, mock_channel):
+        cog = await run_one_tuesday_iteration(
+            mock_bot,
+            mock_channel,
+            18,
+            30,
+            save_error=requests.exceptions.ConnectionError("down"),
+        )
+        # Sent once, the loop went on to its long sleep (no retry), and the
+        # admin was told that the date was not saved.
+        cog._send_tuesday_messages.assert_awaited_once()
+        cog._notify_admin.assert_awaited_once()
+        assert "could not save" in cog._notify_admin.await_args.args[0]
+
+    @pytest.mark.asyncio
+    async def test_unreadable_spreadsheet_sends_nothing(self, mock_bot, mock_channel):
+        # Not knowing whether it went out is a reason to wait, not to send.
+        cog = await run_one_tuesday_iteration(
+            mock_bot,
+            mock_channel,
+            18,
+            30,
+            load_error=requests.exceptions.ConnectionError("down"),
+        )
+        cog._send_tuesday_messages.assert_not_awaited()
+        cog._notify_admin.assert_awaited_once()
+
+
+class FakeLastSentTab:
+    """A one-cell tab: update() stores, get() returns what was stored."""
+
+    def __init__(self):
+        self.value = None
+
+    def update(self, values, range_name):
+        assert range_name == "A2"
+        self.value = values[0][0]
+
+    def get(self, range_name):
+        assert range_name == "A2"
+        return [] if self.value is None else [[self.value]]
+
+
+class TestLastSentTab:
+    @staticmethod
+    def make_cog(mock_bot):
+        with patch.object(FantasyReminders, "reminder_scheduler", return_value=None):
+            cog = FantasyReminders(mock_bot)
+        cog._state_tab = AsyncMock(return_value=FakeLastSentTab())
+        return cog
+
+    @pytest.mark.asyncio
+    async def test_save_then_load_returns_the_same_text(self, mock_bot):
+        cog = self.make_cog(mock_bot)
+        await cog._save_last_sent("2026-09-29")
+        assert await cog._load_last_sent() == "2026-09-29"
+
+    @pytest.mark.asyncio
+    async def test_load_from_an_empty_tab_is_none(self, mock_bot):
+        cog = self.make_cog(mock_bot)
+        assert await cog._load_last_sent() is None
 
 
 @pytest.mark.asyncio

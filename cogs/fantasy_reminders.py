@@ -92,7 +92,7 @@ SECTION_DIVIDER = "~~" + " " * 73 + "~~"
 AlertKey = tuple[int, str | int | None, str | None]
 
 # After a restart later than this on a Tuesday, assume the Tuesday messages
-# already went out. What was sent is only kept in memory.
+# already went out.
 WAIVER_REMINDER_LATE_LIMIT = timedelta(hours=1)
 
 
@@ -142,7 +142,7 @@ class FantasyReminders(commands.Cog):
     def __init__(self, bot: Bot) -> None:
         self.bot: Bot = bot
         self.league_tz = pytz.timezone(LEAGUE_TIMEZONE)
-        self.last_waiver_week: int | None = None
+        self.last_sent_date: str | None = None
         self.inactive_notified: set[AlertKey] = set()
         self.bot.loop.create_task(self.reminder_scheduler())
         self.bot.loop.create_task(self.inactive_alert_scheduler())
@@ -589,7 +589,7 @@ class FantasyReminders(commands.Cog):
 
             try:
                 if weekday == 1:  # Tuesday
-                    week_num: int = now.isocalendar()[1]
+                    today: str = now.date().isoformat()
                     reminder_time: datetime = now.replace(
                         hour=18, minute=0, second=0, microsecond=0
                     )
@@ -598,20 +598,30 @@ class FantasyReminders(commands.Cog):
                         sleep_seconds: float = (reminder_time - now).total_seconds()
                         await asyncio.sleep(sleep_seconds)
                     elif self._too_late_for_tuesday_messages(now, reminder_time):
-                        self.last_waiver_week = week_num
+                        self.last_sent_date = today
 
-                    if (
-                        self.last_waiver_week is None
-                        or self.last_waiver_week != week_num
-                    ):
+                    if self.last_sent_date is None:
+                        # First check since the bot started: ask the spreadsheet.
+                        self.last_sent_date = await self._load_last_sent()
+
+                    if self.last_sent_date != today:
                         if channel:
                             await self._send_tuesday_messages(channel)
-                            self.last_waiver_week = week_num
-                            logger.info(
-                                "Tuesday reminder sent for week %s (%s)",
-                                week_num,
-                                reminder_time,
-                            )
+                            self.last_sent_date = today
+                            try:
+                                await self._save_last_sent(today)
+                            except SHEETS_ERRORS as exc:
+                                # Sent already: telling the admin beats raising, because
+                                # the scheduler's retry would send everything again.
+                                logger.error(
+                                    "Could not save the Tuesday messages: %s", exc
+                                )
+                                await self._notify_admin(
+                                    f"[fantasy_reminders] Sent the Tuesday messages, but could "
+                                    f"not save that to the spreadsheet: {exc}. A restart "
+                                    "before next Tuesday may send them again."
+                                )
+                            logger.info("Tuesday messages sent for %s", today)
 
                     tomorrow: datetime = reminder_time + timedelta(days=1)
                     sleep_seconds = (
