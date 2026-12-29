@@ -505,11 +505,12 @@ class FantasyReminders(commands.Cog):
         """Whether now is more than WAIVER_REMINDER_LATE_LIMIT past reminder_time."""
         return now > reminder_time + WAIVER_REMINDER_LATE_LIMIT
 
-    async def _send_tuesday_messages(self, channel: discord.TextChannel) -> None:
+    async def _send_tuesday_messages(self, channel: discord.TextChannel) -> bool:
         """Sends the waiver reminder while weeks are left to play, then the digest.
 
         The digest decides for itself whether to post, since it still recaps
-        the championship after the last week.
+        the championship after the last week. Returns False if nothing was sent because the
+        league could not be fetched.
         """
         try:
             league = await asyncio.to_thread(get_league)
@@ -527,7 +528,7 @@ class FantasyReminders(commands.Cog):
                 f"[fantasy_reminders] Could not fetch ESPN league, skipped "
                 f"waiver reminder and digest: {exc}"
             )
-            return
+            return False
 
         if 1 <= league.scoringPeriodId <= FANTASY_FINAL_WEEK:
             await channel.send(WAIVER_REMINDER_MESSAGE)
@@ -540,6 +541,8 @@ class FantasyReminders(commands.Cog):
                 f"[fantasy_reminders] Error in matchup digest: {exc}"
             )
             await channel.send(DIGEST_FAILURE_MESSAGE)
+
+        return True
 
     @commands.command(name="digest")
     @admin_only()
@@ -609,22 +612,22 @@ class FantasyReminders(commands.Cog):
 
                     if self.last_sent_date != today:
                         if channel:
-                            await self._send_tuesday_messages(channel)
-                            self.last_sent_date = today
-                            try:
-                                await self._save_last_sent(today)
-                            except SHEETS_ERRORS as exc:
-                                # Sent already: telling the admin beats raising, because
-                                # the scheduler's retry would send everything again.
-                                logger.error(
-                                    "Could not save the Tuesday messages: %s", exc
-                                )
-                                await self._notify_admin(
-                                    f"[fantasy_reminders] Sent the Tuesday messages, but could "
-                                    f"not save that to the spreadsheet: {exc}. A restart "
-                                    "before next Tuesday may send them again."
-                                )
-                            logger.info("Tuesday messages sent for %s", today)
+                            if await self._send_tuesday_messages(channel):
+                                self.last_sent_date = today
+                                try:
+                                    await self._save_last_sent(today)
+                                except SHEETS_ERRORS as exc:
+                                    # Sent already: telling the admin beats raising, because
+                                    # the scheduler's retry would send everything again.
+                                    logger.error(
+                                        "Could not save the Tuesday messages: %s", exc
+                                    )
+                                    await self._notify_admin(
+                                        f"[fantasy_reminders] Sent the Tuesday messages, but could "
+                                        f"not save that to the spreadsheet: {exc}. A restart "
+                                        "before next Tuesday may send them again."
+                                    )
+                                logger.info("Tuesday messages sent for %s", today)
 
                     tomorrow: datetime = reminder_time + timedelta(days=1)
                     sleep_seconds = (

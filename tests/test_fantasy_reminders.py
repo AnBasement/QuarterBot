@@ -745,10 +745,35 @@ class TestTuesdayMessagesSeasonGate:
             "cogs.fantasy_reminders.get_league",
             side_effect=requests.exceptions.ConnectionError("ESPN down"),
         ):
-            await cog._send_tuesday_messages(mock_channel)
+            sent = await cog._send_tuesday_messages(mock_channel)
 
         mock_channel.send.assert_not_called()
         cog._notify_admin.assert_awaited_once()
+        # Nothing went out, so the scheduler must not record the day as done.
+        assert sent is False
+
+    @pytest.mark.asyncio
+    async def test_returns_true_after_sending(self, mock_bot, mock_channel):
+        league = make_digest_league(5, [make_digest_team("A", 10)])
+        with patch.object(FantasyReminders, "reminder_scheduler", return_value=None):
+            cog = FantasyReminders(mock_bot)
+        with patch("cogs.fantasy_reminders.get_league", return_value=league):
+            assert await cog._send_tuesday_messages(mock_channel) is True
+
+    @pytest.mark.asyncio
+    async def test_failed_digest_still_counts_as_sent(self, mock_bot, mock_channel):
+        # The waiver reminder is already out by then, and sending it again
+        # would ping @everyone twice. Retrying the digest is a separate matter.
+        league = make_digest_league(5, [make_digest_team("A", 10)])
+        with patch.object(FantasyReminders, "reminder_scheduler", return_value=None):
+            cog = FantasyReminders(mock_bot)
+        cog._notify_admin = AsyncMock()
+        cog.build_matchup_digest = AsyncMock(side_effect=ValueError("boom"))
+        with patch("cogs.fantasy_reminders.get_league", return_value=league):
+            sent = await cog._send_tuesday_messages(mock_channel)
+
+        assert sent is True
+        assert mock_channel.send.await_args_list[0].args[0] == WAIVER_REMINDER_MESSAGE
 
 
 @pytest.mark.asyncio
@@ -792,6 +817,7 @@ async def run_one_tuesday_iteration(
     sheet_date=None,
     load_error=None,
     save_error=None,
+    send_result=True,
 ):
     """Runs reminder_scheduler at a given Tuesday time (Oslo) until its first
     long sleep, and returns the cog. Its _send_tuesday_messages,
@@ -799,7 +825,8 @@ async def run_one_tuesday_iteration(
 
     last_sent_date is what memory holds after a start (None for a fresh
     restart); sheet_date is what the spreadsheet's tab says; load_error and
-    save_error make the tab raise."""
+    save_error make the tab raise. send_result is what _send_tuesday_messages
+    returns (False: nothing could be sent)."""
     import asyncio as real_asyncio
 
     now = pytz.timezone("Europe/Oslo").localize(datetime(2026, 9, 29, hour, minute))
@@ -810,7 +837,7 @@ async def run_one_tuesday_iteration(
 
     with patch.object(FantasyReminders, "reminder_scheduler", return_value=None):
         cog = FantasyReminders(mock_bot)
-    cog._send_tuesday_messages = AsyncMock()
+    cog._send_tuesday_messages = AsyncMock(return_value=send_result)
     cog._load_last_sent = AsyncMock(return_value=sheet_date, side_effect=load_error)
     cog._save_last_sent = AsyncMock(side_effect=save_error)
     cog._notify_admin = AsyncMock()
@@ -897,6 +924,19 @@ class TestTuesdayRestart:
         cog._send_tuesday_messages.assert_awaited_once()
         cog._notify_admin.assert_awaited_once()
         assert "could not save" in cog._notify_admin.await_args.args[0]
+
+    @pytest.mark.asyncio
+    async def test_nothing_saved_when_nothing_could_be_sent(
+        self, mock_bot, mock_channel
+    ):
+        # ESPN failed, so neither message went out. Saving today as done would
+        # stop a restart that evening from trying again.
+        cog = await run_one_tuesday_iteration(
+            mock_bot, mock_channel, 18, 30, send_result=False
+        )
+        cog._send_tuesday_messages.assert_awaited_once()
+        cog._save_last_sent.assert_not_awaited()
+        assert cog.last_sent_date is None
 
     @pytest.mark.asyncio
     async def test_unreadable_spreadsheet_sends_nothing(self, mock_bot, mock_channel):
