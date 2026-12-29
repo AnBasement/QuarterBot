@@ -6,9 +6,12 @@ from typing import Optional, Tuple
 import logging
 import pytz
 import requests
+import gspread.exceptions
+from gspread.worksheet import Worksheet
 from discord.ext import commands
 import discord
 from cogs.ppr import PPR
+from cogs.sheets import get_or_create_tab
 from cogs.streamer import Streamer
 from core.errors import PPRFetchError, PPRSnapshotError, StreamerFetchError
 from espn_api.football import League
@@ -25,6 +28,7 @@ from data.config import (
     LEAGUE_NAME,
     DIGEST_SECTIONS,
     DIGEST_AWARDS,
+    PICKEM_SHEET_NAME,
 )
 from data.discord_ids import load_discord_ids
 from core.decorators import admin_only
@@ -67,6 +71,14 @@ from data.messages import (
 )
 
 logger = logging.getLogger(__name__)
+
+STATE_TAB = "Tuesday messages"
+
+# What a Google Sheets call can raise when Google is the problem.
+SHEETS_ERRORS = (
+    gspread.exceptions.GSpreadException,
+    requests.exceptions.RequestException,
+)
 
 # A line between the digest's sections. Discord draws strikethrough over
 # spaces, which makes a horizontal rule.
@@ -134,6 +146,24 @@ class FantasyReminders(commands.Cog):
         self.inactive_notified: set[AlertKey] = set()
         self.bot.loop.create_task(self.reminder_scheduler())
         self.bot.loop.create_task(self.inactive_alert_scheduler())
+
+    async def _state_tab(self) -> Worksheet:
+        """The Tuesday messages tab of the spreadsheet, created if missing."""
+        return await asyncio.to_thread(
+            get_or_create_tab, PICKEM_SHEET_NAME, STATE_TAB, ["last_sent_date"]
+        )
+
+    async def _load_last_sent(self) -> str | None:
+        """Date of last Tuesday message, or None if none has been yet."""
+        tab = await self._state_tab()
+        values = await asyncio.to_thread(tab.get, "A2")
+        raw = values[0][0] if values and values[0] else ""
+        return raw if raw else None
+
+    async def _save_last_sent(self, date_text: str) -> None:
+        """Writes the date of last Tuesday message to the spreadsheet."""
+        tab = await self._state_tab()
+        await asyncio.to_thread(tab.update, [[date_text]], "A2")
 
     async def _notify_admin(self, message: str) -> None:
         """Posts to the admin channel. A failed send is logged, never raised."""
