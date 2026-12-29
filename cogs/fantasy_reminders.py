@@ -608,8 +608,9 @@ class FantasyReminders(commands.Cog):
                         # First check since the bot started: ask the spreadsheet.
                         self.last_sent_date = await self._load_last_sent()
 
-                    if self.last_sent_date != today and self._too_late_for_tuesday_messages(
-                        now, reminder_time
+                    if (
+                        self.last_sent_date != today
+                        and self._too_late_for_tuesday_messages(now, reminder_time)
                     ):
                         # The spreadsheet has no answer for today and it is far past 18:00:
                         # assume the messages went out. Only a guess, so it is not saved.
