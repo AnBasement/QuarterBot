@@ -104,7 +104,7 @@ If `PLAYER_UPDATES_ONLY_LEAGUE_POSITIONS` is set to `true`, only updates for pla
 
 ### Weekly recap
 
-Every Tuesday at 18:00 (league time), the bot reminds everyone not to forget their waivers before the new week starts, then posts a recap of the fantasy week just played: every matchup's score, the week's awards (nail-biter, top and lowest scorer, best bench, over- and underachiever compared to ESPN's projections), the current win and loss streaks of three or more, and the PPR ranking with changes since last week. Then a preview of the coming week's matchups, or, after the final week, the final standings with medals. The season-end recap shows the final season PPR and each manager's career PPR (average over finished seasons, number of seasons and career value), then the Streamer of the Year: the winner, places 2 and 3, the best pickup and a pointer to `!streamer`.
+Every Tuesday at 18:00 (league time), the bot reminds everyone not to forget their waivers before the new week starts, then posts a recap of the fantasy week just played: every matchup's score, the week's awards (nail-biter, top and lowest scorer, best bench, over- and underachiever compared to ESPN's projections), the current win and loss streaks of three or more, and the PPR ranking with changes since last week. Then a preview of the coming week's matchups, or, after the final week, the final standings with medals. The season-end recap shows the final season PPR and each manager's career PPR (average over finished seasons, number of seasons and career value), then the Streamer of the Year: the winner, places 2 and 3, the best pickup and a pointer to `!streamer`. The bot remembers which Tuesday it last sent these for in a `Tuesday messages` tab it creates in the pick'em spreadsheet, so a restart doesn't send them twice.
 
 In the playoff weeks each game is labelled with its bracket (final, upper bracket, upper consolation, lower bracket); the awards still cover every game.
 
@@ -182,7 +182,7 @@ Now create the spreadsheet:
     2. Row 1: a label in `A1` (e.g. `Name`), then one participant's name per column from `B1`.
     3. Row 2: `Discord ID` in `A2`, then each participant's Discord user ID below their name.
 
-    Leave everything below row 2 empty. The bot writes each week's games there itself, and creates a `State` tab on its first start to remember which weeks it has handled. The transactions and player updates channels keep their own small tabs here too, also created automatically.
+    Leave everything below row 2 empty. The bot writes each week's games there itself, and creates a `State` tab on its first start to remember which weeks it has handled. The transactions and player updates channels, and the Tuesday messages, keep their own small tabs here too, also created automatically.
 
 **Share the spreadsheet** with the service account's email address (Share → paste the address → **Editor**). The bot finds sheets by their name, so give it a name that no other sheet shared with the service account has. You'll put its name in `PICKEM_SHEET_NAME`.
 

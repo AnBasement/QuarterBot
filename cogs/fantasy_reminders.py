@@ -6,11 +6,14 @@ from typing import Optional, Tuple
 import logging
 import pytz
 import requests
+import gspread.exceptions
+from gspread.worksheet import Worksheet
 from discord.ext import commands
 import discord
 from cogs.ppr import PPR
+from cogs.sheets import get_or_create_tab
 from cogs.streamer import Streamer
-from core.errors import PPRFetchError, PPRSnapshotError, StreamerFetchError
+from core.errors import PPRFetchError, PPRSnapshotError, StreamerFetchError, SheetsError
 from espn_api.football import League
 from espn_api.requests.espn_requests import (
     ESPNAccessDenied,
@@ -25,6 +28,7 @@ from data.config import (
     LEAGUE_NAME,
     DIGEST_SECTIONS,
     DIGEST_AWARDS,
+    PICKEM_SHEET_NAME,
 )
 from data.discord_ids import load_discord_ids
 from core.decorators import admin_only
@@ -68,6 +72,17 @@ from data.messages import (
 
 logger = logging.getLogger(__name__)
 
+STATE_TAB = "Tuesday messages"
+
+# What a Google Sheets call can raise when Google is the problem. SheetsError
+# is what get_sheet() turns Google failures into, e.g. a missing spreadsheet
+# or a failed login.
+SHEETS_ERRORS = (
+    gspread.exceptions.GSpreadException,
+    requests.exceptions.RequestException,
+    SheetsError,
+)
+
 # A line between the digest's sections. Discord draws strikethrough over
 # spaces, which makes a horizontal rule.
 SECTION_DIVIDER = "~~" + " " * 73 + "~~"
@@ -80,7 +95,7 @@ SECTION_DIVIDER = "~~" + " " * 73 + "~~"
 AlertKey = tuple[int, str | int | None, str | None]
 
 # After a restart later than this on a Tuesday, assume the Tuesday messages
-# already went out. What was sent is only kept in memory.
+# already went out.
 WAIVER_REMINDER_LATE_LIMIT = timedelta(hours=1)
 
 
@@ -130,10 +145,28 @@ class FantasyReminders(commands.Cog):
     def __init__(self, bot: Bot) -> None:
         self.bot: Bot = bot
         self.league_tz = pytz.timezone(LEAGUE_TIMEZONE)
-        self.last_waiver_week: int | None = None
+        self.last_sent_date: str | None = None
         self.inactive_notified: set[AlertKey] = set()
         self.bot.loop.create_task(self.reminder_scheduler())
         self.bot.loop.create_task(self.inactive_alert_scheduler())
+
+    async def _state_tab(self) -> Worksheet:
+        """The Tuesday messages tab of the spreadsheet, created if missing."""
+        return await asyncio.to_thread(
+            get_or_create_tab, PICKEM_SHEET_NAME, STATE_TAB, ["last_sent_date"]
+        )
+
+    async def _load_last_sent(self) -> str | None:
+        """Date of last Tuesday message, or None if none has been yet."""
+        tab = await self._state_tab()
+        values = await asyncio.to_thread(tab.get, "A2")
+        raw = values[0][0] if values and values[0] else ""
+        return raw if raw else None
+
+    async def _save_last_sent(self, date_text: str) -> None:
+        """Writes the date of last Tuesday message to the spreadsheet."""
+        tab = await self._state_tab()
+        await asyncio.to_thread(tab.update, [[date_text]], "A2")
 
     async def _notify_admin(self, message: str) -> None:
         """Posts to the admin channel. A failed send is logged, never raised."""
@@ -472,11 +505,12 @@ class FantasyReminders(commands.Cog):
         """Whether now is more than WAIVER_REMINDER_LATE_LIMIT past reminder_time."""
         return now > reminder_time + WAIVER_REMINDER_LATE_LIMIT
 
-    async def _send_tuesday_messages(self, channel: discord.TextChannel) -> None:
+    async def _send_tuesday_messages(self, channel: discord.TextChannel) -> bool:
         """Sends the waiver reminder while weeks are left to play, then the digest.
 
         The digest decides for itself whether to post, since it still recaps
-        the championship after the last week.
+        the championship after the last week. Returns False if nothing was sent because the
+        league could not be fetched.
         """
         try:
             league = await asyncio.to_thread(get_league)
@@ -494,7 +528,7 @@ class FantasyReminders(commands.Cog):
                 f"[fantasy_reminders] Could not fetch ESPN league, skipped "
                 f"waiver reminder and digest: {exc}"
             )
-            return
+            return False
 
         if 1 <= league.scoringPeriodId <= FANTASY_FINAL_WEEK:
             await channel.send(WAIVER_REMINDER_MESSAGE)
@@ -507,6 +541,8 @@ class FantasyReminders(commands.Cog):
                 f"[fantasy_reminders] Error in matchup digest: {exc}"
             )
             await channel.send(DIGEST_FAILURE_MESSAGE)
+
+        return True
 
     @commands.command(name="digest")
     @admin_only()
@@ -559,7 +595,7 @@ class FantasyReminders(commands.Cog):
 
             try:
                 if weekday == 1:  # Tuesday
-                    week_num: int = now.isocalendar()[1]
+                    today: str = now.date().isoformat()
                     reminder_time: datetime = now.replace(
                         hour=18, minute=0, second=0, microsecond=0
                     )
@@ -567,21 +603,37 @@ class FantasyReminders(commands.Cog):
                     if now < reminder_time:
                         sleep_seconds: float = (reminder_time - now).total_seconds()
                         await asyncio.sleep(sleep_seconds)
-                    elif self._too_late_for_tuesday_messages(now, reminder_time):
-                        self.last_waiver_week = week_num
+
+                    if self.last_sent_date is None:
+                        # First check since the bot started: ask the spreadsheet.
+                        self.last_sent_date = await self._load_last_sent()
 
                     if (
-                        self.last_waiver_week is None
-                        or self.last_waiver_week != week_num
+                        self.last_sent_date != today
+                        and self._too_late_for_tuesday_messages(now, reminder_time)
                     ):
+                        # The spreadsheet has no answer for today and it is far past 18:00:
+                        # assume the messages went out. Only a guess, so it is not saved.
+                        self.last_sent_date = today
+
+                    if self.last_sent_date != today:
                         if channel:
-                            await self._send_tuesday_messages(channel)
-                            self.last_waiver_week = week_num
-                            logger.info(
-                                "Tuesday reminder sent for week %s (%s)",
-                                week_num,
-                                reminder_time,
-                            )
+                            if await self._send_tuesday_messages(channel):
+                                self.last_sent_date = today
+                                try:
+                                    await self._save_last_sent(today)
+                                except SHEETS_ERRORS as exc:
+                                    # Sent already: telling the admin beats raising, because
+                                    # the scheduler's retry would send everything again.
+                                    logger.error(
+                                        "Could not save the Tuesday messages: %s", exc
+                                    )
+                                    await self._notify_admin(
+                                        f"[fantasy_reminders] Sent the Tuesday messages, but could "
+                                        f"not save that to the spreadsheet: {exc}. A restart "
+                                        "before next Tuesday may send them again."
+                                    )
+                                logger.info("Tuesday messages sent for %s", today)
 
                     tomorrow: datetime = reminder_time + timedelta(days=1)
                     sleep_seconds = (
