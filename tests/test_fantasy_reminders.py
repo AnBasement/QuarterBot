@@ -12,7 +12,7 @@ from data.config import FANTASY_FINAL_WEEK
 from cogs.ppr import PPR
 from cogs.streamer import Streamer
 from data.channel_ids import ADMIN_CHANNEL_ID, REMINDER_CHANNEL_ID
-from core.errors import PPRFetchError, StreamerFetchError
+from core.errors import PPRFetchError, SheetNotFoundError, StreamerFetchError
 from data.messages import (
     BENCH_AWARD_LABEL,
     BRACKET_FINAL_LABEL,
@@ -876,16 +876,24 @@ class TestTuesdayRestart:
         cog._save_last_sent.assert_awaited_once_with("2026-09-29")
 
     @pytest.mark.asyncio
-    async def test_failed_save_does_not_resend(self, mock_bot, mock_channel):
+    @pytest.mark.parametrize(
+        "save_error",
+        [
+            requests.exceptions.ConnectionError("down"),
+            # What get_sheet() raises when the spreadsheet can't be opened.
+            SheetNotFoundError("quarterbot"),
+        ],
+        ids=["google-down", "spreadsheet-not-found"],
+    )
+    async def test_failed_save_does_not_resend(
+        self, mock_bot, mock_channel, save_error
+    ):
         cog = await run_one_tuesday_iteration(
-            mock_bot,
-            mock_channel,
-            18,
-            30,
-            save_error=requests.exceptions.ConnectionError("down"),
+            mock_bot, mock_channel, 18, 30, save_error=save_error
         )
         # Sent once, the loop went on to its long sleep (no retry), and the
-        # admin was told that the date was not saved.
+        # admin was told that the date was not saved (not the generic
+        # "retrying in 5 min" from the scheduler's catch-all).
         cog._send_tuesday_messages.assert_awaited_once()
         cog._notify_admin.assert_awaited_once()
         assert "could not save" in cog._notify_admin.await_args.args[0]

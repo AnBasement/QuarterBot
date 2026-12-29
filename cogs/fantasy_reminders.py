@@ -13,7 +13,7 @@ import discord
 from cogs.ppr import PPR
 from cogs.sheets import get_or_create_tab
 from cogs.streamer import Streamer
-from core.errors import PPRFetchError, PPRSnapshotError, StreamerFetchError
+from core.errors import PPRFetchError, PPRSnapshotError, StreamerFetchError, SheetsError
 from espn_api.football import League
 from espn_api.requests.espn_requests import (
     ESPNAccessDenied,
@@ -74,10 +74,13 @@ logger = logging.getLogger(__name__)
 
 STATE_TAB = "Tuesday messages"
 
-# What a Google Sheets call can raise when Google is the problem.
+# What a Google Sheets call can raise when Google is the problem. SheetsError
+# is what get_sheet() turns Google failures into, e.g. a missing spreadsheet
+# or a failed login.
 SHEETS_ERRORS = (
     gspread.exceptions.GSpreadException,
     requests.exceptions.RequestException,
+    SheetsError,
 )
 
 # A line between the digest's sections. Discord draws strikethrough over
