@@ -36,6 +36,10 @@ from data.messages import (
     DIGEST_FAILURE_MESSAGE,
     RECAP_HEADER_TEMPLATE,
     NO_GAMES_RECAP_LABEL,
+    BRACKET_FINAL_LABEL,
+    BRACKET_UPPER_LABEL,
+    BRACKET_UPPER_CONSOLATION_LABEL,
+    BRACKET_LOWER_LABEL,
     NAILBITER_LABEL,
     NAILBITER_SUMMARY_TEMPLATE,
     TOP_SCORER_LABEL,
@@ -88,6 +92,31 @@ def played_matchups(boxes: list) -> list:
     preview or give awards for.
     """
     return [box for box in boxes if box.home_team and box.away_team]
+
+
+# ESPN's box.matchup_type for the playoff games, and the label for each.
+# "NONE" (a regular-season game) is deliberately missing: no label. The final
+# is missing too: ESPN has no value for it (see bracket_prefix).
+BRACKET_LABELS = {
+    "WINNERS_BRACKET": BRACKET_UPPER_LABEL,
+    "WINNERS_CONSOLATION_LADDER": BRACKET_UPPER_CONSOLATION_LABEL,
+    "LOSERS_CONSOLATION_LADDER": BRACKET_LOWER_LABEL,
+}
+
+
+def bracket_prefix(box, week: int) -> str:
+    """The label to put in front of a game ("Lower bracket: "), or "" for none.
+
+    A regular-season game ("NONE") and a value we don't know get no label.
+    ESPN gives the semifinals and the final the same matchup_type
+    (WINNERS_BRACKET), so the final is the one in FANTASY_FINAL_WEEK.
+    """
+    label: str | None
+    if box.matchup_type == "WINNERS_BRACKET" and week == FANTASY_FINAL_WEEK:
+        label = BRACKET_FINAL_LABEL
+    else:
+        label = BRACKET_LABELS.get(box.matchup_type)
+    return f"{label}: " if label else ""
 
 
 def bench_points(lineup: list) -> float:
@@ -249,7 +278,7 @@ class FantasyReminders(commands.Cog):
                 )
             else:
                 line = f"{home.team_name} ({hs:.2f}) – {away.team_name} ({ascore:.2f})"
-            recap_lines.append(line)
+            recap_lines.append(bracket_prefix(box, week) + line)
 
         if recap_lines:
             lines += recap_lines
@@ -396,6 +425,7 @@ class FantasyReminders(commands.Cog):
         for box in preview_boxes:
             home, away = box.home_team, box.away_team
             lines.append(
+                f"{bracket_prefix(box, week)}"
                 f"{away.team_name} ({away.wins}-{away.losses}) @ "
                 f"{home.team_name} ({home.wins}-{home.losses})"
             )
