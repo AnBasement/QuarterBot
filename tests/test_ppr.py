@@ -612,18 +612,17 @@ def season(owner, year, ppr, games=3):
     return {"owner": owner, "season": year, "ppr": ppr, "games": games}
 
 
-def test_career_stats_average_seasons_and_value():
+def test_career_stats_average_and_seasons():
     finished = [
         season("{A}", 2024, 1.2),
         season("{A}", 2025, 0.9),
         season("{B}", 2025, 1.0),
     ]
 
-    average, seasons, value = career_stats(finished, "{A}")
+    average, seasons = career_stats(finished, "{A}")
 
     assert average == pytest.approx(1.05)
     assert seasons == 2
-    assert value == pytest.approx(0.1)  # +0.2 and -0.1
 
 
 def test_career_stats_is_none_without_a_finished_season():
@@ -642,18 +641,15 @@ def test_career_lines_compare_with_the_career_before_the_season():
     managers = [("{A}", "Aces"), ("{B}", "Bombers"), ("{C}", "Comets")]
 
     assert career_lines(managers, before, after) == [
-        "1. Comets: 1.300 over 1 season",
-        "   Career value: +0.300",
-        "2. Bombers: 1.100 (+0.200) = over 2 seasons",
-        "   Career value: +0.200 (+0.300 this season)",
-        "3. Aces: 1.050 (-0.050) ⇩2 over 2 seasons",
-        "   Career value: +0.100 (+0.000 this season)",
+        "1. Comets: 1.300",
+        "2. Bombers: 1.100 (+0.200) =",
+        "3. Aces: 1.050 (-0.050) ⇩2",
     ]
 
 
-def test_career_arrows_rank_the_old_career_by_average_not_value():
-    """Aces: one great season (higher average). Bombers: three good ones
-    (higher total value). Ranked by average, nobody moved this season."""
+def test_career_arrows_rank_the_old_career_by_average():
+    """Aces: one great season (higher average). Bombers: three good ones.
+    Ranked by average, nobody moved this season."""
     before = [season("{A}", 2024, 1.3)] + [
         season("{B}", year, 1.15) for year in (2022, 2023, 2024)
     ]
@@ -663,7 +659,7 @@ def test_career_arrows_rank_the_old_career_by_average_not_value():
     lines = career_lines(managers, before, after)
 
     assert lines[0].startswith("1. Aces: 1.300 (+0.000) =")
-    assert lines[2].startswith("2. Bombers: 1.150 (+0.000) =")
+    assert lines[1].startswith("2. Bombers: 1.150 (+0.000) =")
 
 
 def test_career_lines_leave_out_a_manager_without_finished_seasons():
@@ -717,7 +713,7 @@ async def test_season_end_shows_final_ppr_without_arrows_then_career():
     ]
     assert lines[4:6] == ["", "**Career PPR:**"]
     # The season just ended counts: both have two seasons now, averaging 1.000.
-    assert "over 2 seasons" in lines[6] and "over 2 seasons" in lines[8]
+    assert lines[6:8] == ["1. Aces: 1.000 (+0.100) ⇧1", "2. Bombers: 1.000 (-0.100) ⇩1"]
 
 
 @pytest.mark.asyncio
@@ -747,7 +743,9 @@ async def test_season_end_counts_a_season_with_a_bye():
     lines = await cog.season_end_section(season_end_league())
 
     career = lines[lines.index("**Career PPR:**") + 1 :]
-    assert sum("over 2 seasons" in line for line in career) == 2
+    # Both teams average 1.000 only if 2025 was counted (2024 alone: 0.900 and 1.100).
+    assert any("Aces: 1.000" in line for line in career)
+    assert any("Bombers: 1.000" in line for line in career)
 
 
 @pytest.mark.asyncio
