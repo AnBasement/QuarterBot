@@ -6,6 +6,14 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and th
 
 ## [Unreleased]
 
+### Changed
+- The season-end recap is split into Discord messages between its sections, never in the middle of one, so for example the career PPR is no longer cut apart
+- The career PPR lines are shorter: the number of seasons is no longer shown (`PPR_CAREER_LINE_TEMPLATE` and `PPR_CAREER_FIRST_LINE_TEMPLATE`; text that uses `{seasons}` still works)
+- The Streamer of the Year section in the season-end recap has a heading, medals for the top three, a line saying what the score means, and the best pickup's player in bold. The new texts are `STREAMER_AWARD_HEADER_TEMPLATE` and `STREAMER_AWARD_UNIT_LABEL`; the old `STREAMER_AWARD_TEMPLATE` is no longer used
+
+### Removed
+- Career value, the second line under each manager's career PPR. `PPR_CAREER_VALUE_TEMPLATE` and `PPR_CAREER_FIRST_VALUE_TEMPLATE` are gone; a value left in your environment is ignored
+
 ## [1.6.1] - 30-12-2026
 
 ### Fixed
