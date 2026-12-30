@@ -77,7 +77,7 @@ STREAMER_HEADER_TEMPLATE = _message(
 )
 STREAMER_BEST_PICKUP_TEMPLATE = _message(
     "STREAMER_BEST_PICKUP_TEMPLATE",
-    "Best pickup: {player} ({position}), {team}, week {week}: "
+    "Best pickup: **{player}** ({position}), {team}, week {week}: "
     "{points:.1f} points, {over:+.1f} over the waiver wire",
 )
 STREAMER_MOST_POSITIVE_TEMPLATE = _message(
@@ -96,8 +96,13 @@ STREAMER_NOT_STARTED_MESSAGE = _message(
     "STREAMER_NOT_STARTED_MESSAGE", "No week has been played yet."
 )
 
-STREAMER_AWARD_TEMPLATE = _message(
-    "STREAMER_AWARD_TEMPLATE", "🏆 Streamer of the Year {year}: {team} ({score:+.2f})"
+STREAMER_AWARD_HEADER_TEMPLATE = _message(
+    "STREAMER_AWARD_HEADER_TEMPLATE",
+    "**🏆 Streamer of the Year {year}**",
+)
+STREAMER_AWARD_UNIT_LABEL = _message(
+    "STREAMER_AWARD_UNIT_LABEL",
+    "Points over the waiver wire per start",
 )
 STREAMER_FULL_LIST_MESSAGE = _message(
     "STREAMER_FULL_LIST_MESSAGE", "Full list: `!streamer`"

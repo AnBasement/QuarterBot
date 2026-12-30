@@ -758,7 +758,7 @@ def test_the_message_has_a_header_and_the_extras():
     text = "\n".join(streamer_lines(2026, 9, {1: "Aces"}, streamed))
 
     assert text.startswith("**Best Streamer 2026, after week 9**")
-    assert "Best pickup: Kelce (TE), Aces, week 3: 20.5 points, +9.5 over" in text
+    assert "Best pickup: **Kelce** (TE), Aces, week 3: 20.5 points, +9.5 over" in text
     assert "Most successful streams: Aces (13)" in text
     assert "Best streaming week: Aces, week 3," in text
     assert "per streamed start" not in text  # the header is just the title
@@ -996,32 +996,34 @@ async def season_end(league, streamed):
 
 
 @pytest.mark.asyncio
-async def test_the_section_names_the_winner_then_places_two_and_three():
+async def test_the_section_has_a_heading_then_medals_for_the_top_three():
     lines, _ = await season_end(command_league(teams=3), award_starts())
 
     assert lines[0] == ""  # separates it from the PPR lines above
-    assert lines[1] == "🏆 Streamer of the Year 2026: Team 1 (+2.00)"
-    assert lines[2] == "2. Team 2 (+1.00)"
-    assert lines[3] == "3. Team 3 (-1.00)"
+    assert lines[1] == "**🏆 Streamer of the Year 2026**"
+    assert lines[2] == "🥇 Team 1: +2.00"
+    assert lines[3] == "🥈 Team 2: +1.00"
+    assert lines[4] == "🥉 Team 3: -1.00"
+    assert lines[5] == "Points over the waiver wire per start"
 
 
 @pytest.mark.asyncio
 async def test_the_section_ends_with_the_best_pickup_and_the_pointer():
     lines, _ = await season_end(command_league(teams=3), award_starts())
 
-    assert lines[4].startswith("Best pickup: P1")
+    assert lines[6].startswith("Best pickup: **P1**")
     assert lines[-1] == "Full list: `!streamer`"
-    assert len(lines) == 6
+    assert len(lines) == 8
 
 
 @pytest.mark.asyncio
-async def test_two_managers_give_only_place_two():
+async def test_two_managers_give_only_two_medals():
     streamed = [s for s in award_starts() if s.team_id != 3]
 
     lines, _ = await season_end(command_league(teams=3), streamed)
 
-    assert not any(line.startswith("3. ") for line in lines)
-    assert any(line.startswith("2. ") for line in lines)
+    assert not any(line.startswith("🥉") for line in lines)
+    assert any(line.startswith("🥈") for line in lines)
 
 
 @pytest.mark.asyncio

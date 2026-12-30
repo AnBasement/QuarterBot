@@ -13,7 +13,8 @@ from core.errors import StreamerFetchError
 from core.utils.discord_helpers import split_message
 from core.utils.espn_helpers import ESPN_ERRORS, get_league
 from data.messages import (
-    STREAMER_AWARD_TEMPLATE,
+    STREAMER_AWARD_HEADER_TEMPLATE,
+    STREAMER_AWARD_UNIT_LABEL,
     STREAMER_BEST_PICKUP_TEMPLATE,
     STREAMER_FULL_LIST_MESSAGE,
     STREAMER_BEST_WEEK_TEMPLATE,
@@ -482,15 +483,10 @@ class Streamer(commands.Cog):
         if not ranking:
             return []
         names = {team.team_id: team.team_name for team in league.teams}
-        winner_id, winner_score, _ = ranking[0]
-        lines = [
-            "",
-            STREAMER_AWARD_TEMPLATE.format(
-                year=league.year, team=names[winner_id], score=winner_score
-            ),
-        ]
-        for rank, (team_id, overall, _) in enumerate(ranking[1:3], start=2):
-            lines.append(f"{rank}. {names[team_id]} ({overall:+.2f})")
+        lines = ["", STREAMER_AWARD_HEADER_TEMPLATE.format(year=league.year)]
+        for medal, (team_id, overall, _) in zip("🥇🥈🥉", ranking[:3]):
+            lines.append(f"{medal} {names[team_id]}: {overall:+.2f}")
+        lines.append(STREAMER_AWARD_UNIT_LABEL)
         pickup = best_pickup(streamed)
         if pickup:
             lines.append(
