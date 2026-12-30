@@ -59,7 +59,7 @@ The formula, in plain terms:
 
 Dividing by the league average in step 2 normalizes the number so `1.0` always means "exactly league average", which keeps PPR comparable from one season to the next even with fluctuating overall scoring levels. Only regular-season games count (playoffs are left out), and only finished weeks, so PPR builds up over the season. By design it can vary a lot the first few weeks. A tie counts as half a win.
 
-**Career PPR** is the average of a manager's season PPRs over finished seasons, shown with the number of seasons. Next to it is **career value**: how far above or below average (`1.0`) they've been each season, added up, so a long run of good seasons counts for more than one great one.
+**Career PPR** is the average of a manager's season PPRs over finished seasons.
 
 - The weekly recap posts the ranking after every regular-season week, and the season-end recap adds career PPR; `!ppr` (admins only) posts it on demand
 - Managers are followed by their ESPN account, so a renamed team keeps its history
@@ -104,7 +104,7 @@ If `PLAYER_UPDATES_ONLY_LEAGUE_POSITIONS` is set to `true`, only updates for pla
 
 ### Weekly recap
 
-Every Tuesday at 18:00 (league time), the bot reminds everyone not to forget their waivers before the new week starts, then posts a recap of the fantasy week just played: every matchup's score, the week's awards (nail-biter, top and lowest scorer, best bench, over- and underachiever compared to ESPN's projections), the current win and loss streaks of three or more (playoff games count), and the PPR ranking with changes since last week. Then a preview of the coming week's matchups, or, after the final week, the final standings with medals. The season-end recap shows the final season PPR and each manager's career PPR (average over finished seasons, number of seasons and career value), then the Streamer of the Year: the winner, places 2 and 3, the best pickup and a pointer to `!streamer`. The bot remembers which Tuesday it last sent these for in a `Tuesday messages` tab it creates in the pick'em spreadsheet, so a restart doesn't send them twice.
+Every Tuesday at 18:00 (league time), the bot reminds everyone not to forget their waivers before the new week starts, then posts a recap of the fantasy week just played: every matchup's score, the week's awards (nail-biter, top and lowest scorer, best bench, over- and underachiever compared to ESPN's projections), the current win and loss streaks of three or more (playoff games count), and the PPR ranking with changes since last week. Then a preview of the coming week's matchups, or, after the final week, the final standings with medals. The season-end recap shows the final season PPR and each manager's career PPR (average over finished seasons), then the Streamer of the Year: the winner, places 2 and 3, the best pickup and a pointer to `!streamer`. The bot remembers which Tuesday it last sent these for in a `Tuesday messages` tab it creates in the pick'em spreadsheet, so a restart doesn't send them twice.
 
 In the playoff weeks each game is labelled with its bracket (final, upper bracket, upper consolation, lower bracket); the awards still cover every game.
 

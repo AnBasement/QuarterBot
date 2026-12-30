@@ -21,10 +21,8 @@ from data.config import (
 )
 from data.messages import (
     PPR_CAREER_FIRST_LINE_TEMPLATE,
-    PPR_CAREER_FIRST_VALUE_TEMPLATE,
     PPR_CAREER_HEADER_LABEL,
     PPR_CAREER_LINE_TEMPLATE,
-    PPR_CAREER_VALUE_TEMPLATE,
     PPR_FINAL_HEADER_TEMPLATE,
     PPR_NO_DATA_MESSAGE,
     PPR_RECAP_HEADER_TEMPLATE,
@@ -150,13 +148,13 @@ def ranking_lines(
 
 def career_stats(
     finished: list[dict[str, Any]], owner: str
-) -> tuple[float, int, float] | None:
+) -> tuple[float, int] | None:
     """A manager's career over finished seasons: (average PPR, number of
-    seasons, career value), or None if they have no finished season."""
+    seasons), or None if they have no finished season."""
     pprs = [row["ppr"] for row in finished if row["owner"] == owner]
     if not pprs:
         return None
-    return sum(pprs) / len(pprs), len(pprs), sum(ppr - 1 for ppr in pprs)
+    return sum(pprs) / len(pprs), len(pprs)
 
 
 def career_lines(
@@ -164,10 +162,10 @@ def career_lines(
     before: list[dict[str, Any]],
     after: list[dict[str, Any]],
 ) -> list[str]:
-    """Two lines per manager, best career PPR first: career PPR with the change
-    and rank movement since `before`, and career value with what the latest
-    season added. `managers` is (owner ID, team name); `before` and `after` are
-    finished seasons' rows without and with the season just ended."""
+    """One line per manager, best career PPR first: career PPR with the change
+    and rank movement since `before`. `managers` is (owner ID, team name);
+    `before` and `after` are finished seasons' rows without and with the
+    season just ended."""
     old = {}
     new = {}
     for owner, team_name in managers:
@@ -186,16 +184,15 @@ def career_lines(
     lines = []
     ranked = sorted(new, key=lambda owner: new[owner][1], reverse=True)
     for rank, owner in enumerate(ranked, start=1):
-        team_name, average, seasons, value = new[owner]
+        team_name, average, seasons = new[owner]
         if owner not in old:
             lines.append(
                 PPR_CAREER_FIRST_LINE_TEMPLATE.format(
                     rank=rank, team=team_name, average=average
                 )
             )
-            lines.append("   " + PPR_CAREER_FIRST_VALUE_TEMPLATE.format(value=value))
             continue
-        old_average, _, old_value = old[owner]
+        old_average, _ = old[owner]
         lines.append(
             PPR_CAREER_LINE_TEMPLATE.format(
                 rank=rank,
@@ -205,10 +202,6 @@ def career_lines(
                 arrow=rank_change(old_ranks[owner], rank),
                 seasons=seasons,
             )
-        )
-        lines.append(
-            "   "
-            + PPR_CAREER_VALUE_TEMPLATE.format(value=value, added=value - old_value)
         )
     return lines
 

@@ -639,6 +639,23 @@ class TestDigestLayout:
         assert lines[loss_at - 1] == SECTION_DIVIDER
 
     @pytest.mark.asyncio
+    async def test_a_blank_line_inside_a_section_starts_a_new_block(
+        self, mock_bot, mock_channel
+    ):
+        league = make_golden_league(scoring_period=5)
+        ppr = AsyncMock(
+            return_value=["", "**FINAL**", "1. Alpha: 1.000", "", "**CAREER**", "x"]
+        )
+
+        with patch.object(FantasyReminders, "_ppr_lines", ppr):
+            await run_digest(mock_bot, mock_channel, league)
+
+        lines = mock_channel.send.call_args.args[0].split("\n")
+        final_at = lines.index("1. Alpha: 1.000")
+        assert lines[final_at + 1] == SECTION_DIVIDER
+        assert lines[final_at + 2] == "**CAREER**"
+
+    @pytest.mark.asyncio
     async def test_an_empty_section_leaves_no_double_divider(
         self, mock_bot, mock_channel
     ):
@@ -1274,6 +1291,29 @@ class TestPprInTheRecap:
         assert text.index("**PPR SEASON END**") < text.index(SEASON_END_MESSAGE)
         ppr.season_end_section.assert_awaited_once_with(league)
         ppr.recap_section.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_a_long_season_end_recap_splits_between_final_and_career_ppr(
+        self, mock_bot, mock_channel
+    ):
+        cog, ppr, league = self.setup_recap(mock_bot, upcoming_week=18)
+        final = [f"{i}. Final line {i:02d} " + "." * 80 for i in range(1, 6)]
+        career = [f"{i}. Career line {i:02d} " + "." * 80 for i in range(1, 16)]
+        ppr.season_end_section = AsyncMock(
+            return_value=["", "**FINAL PPR**", *final, "", "**CAREER PPR**", *career]
+        )
+
+        await cog.build_matchup_digest(mock_channel, league)
+
+        sent = [call.args[0] for call in mock_channel.send.call_args_list]
+        assert len(sent) > 1
+        assert all(len(m) <= 2000 for m in sent)
+        first_career = next(m for m in sent if "**CAREER PPR**" in m)
+        assert first_career.startswith("**CAREER PPR**")  # a message of its own
+        career_at = sent.index(first_career)
+        assert career_at > 0
+        before = sent[career_at - 1]
+        assert before.endswith(final[-1])  # the one before ends with the final PPR
 
     @pytest.mark.asyncio
     async def test_a_ppr_failure_leaves_the_section_out_and_tells_the_admin(

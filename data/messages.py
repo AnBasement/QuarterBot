@@ -64,16 +64,10 @@ PPR_FINAL_HEADER_TEMPLATE = _message(
 PPR_CAREER_HEADER_LABEL = _message("PPR_CAREER_HEADER_LABEL", "**Career PPR:**")
 PPR_CAREER_LINE_TEMPLATE = _message(
     "PPR_CAREER_LINE_TEMPLATE",
-    "{rank}. {team}: {average:.3f} ({change:+.3f}) {arrow} over {seasons} seasons",
+    "{rank}. {team}: {average:.3f} ({change:+.3f}) {arrow}",
 )
 PPR_CAREER_FIRST_LINE_TEMPLATE = _message(
-    "PPR_CAREER_FIRST_LINE_TEMPLATE", "{rank}. {team}: {average:.3f} over 1 season"
-)
-PPR_CAREER_VALUE_TEMPLATE = _message(
-    "PPR_CAREER_VALUE_TEMPLATE", "Career value: {value:+.3f} ({added:+.3f} this season)"
-)
-PPR_CAREER_FIRST_VALUE_TEMPLATE = _message(
-    "PPR_CAREER_FIRST_VALUE_TEMPLATE", "Career value: {value:+.3f}"
+    "PPR_CAREER_FIRST_LINE_TEMPLATE", "{rank}. {team}: {average:.3f}"
 )
 
 # Best Streamer (cogs/streamer.py)
@@ -83,7 +77,7 @@ STREAMER_HEADER_TEMPLATE = _message(
 )
 STREAMER_BEST_PICKUP_TEMPLATE = _message(
     "STREAMER_BEST_PICKUP_TEMPLATE",
-    "Best pickup: {player} ({position}), {team}, week {week}: "
+    "Best pickup: **{player}** ({position}), {team}, week {week}: "
     "{points:.1f} points, {over:+.1f} over the waiver wire",
 )
 STREAMER_MOST_POSITIVE_TEMPLATE = _message(
@@ -102,8 +96,13 @@ STREAMER_NOT_STARTED_MESSAGE = _message(
     "STREAMER_NOT_STARTED_MESSAGE", "No week has been played yet."
 )
 
-STREAMER_AWARD_TEMPLATE = _message(
-    "STREAMER_AWARD_TEMPLATE", "🏆 Streamer of the Year {year}: {team} ({score:+.2f})"
+STREAMER_AWARD_HEADER_TEMPLATE = _message(
+    "STREAMER_AWARD_HEADER_TEMPLATE",
+    "**🏆 Streamer of the Year {year}**",
+)
+STREAMER_AWARD_UNIT_LABEL = _message(
+    "STREAMER_AWARD_UNIT_LABEL",
+    "Points over the waiver wire per start",
 )
 STREAMER_FULL_LIST_MESSAGE = _message(
     "STREAMER_FULL_LIST_MESSAGE", "Full list: `!streamer`"

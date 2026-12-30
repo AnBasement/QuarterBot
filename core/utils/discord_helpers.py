@@ -37,3 +37,32 @@ def split_message(text: str, limit: int = DISCORD_MESSAGE_LIMIT) -> list[str]:
     if current:
         chunks.append(current)
     return chunks
+
+
+def pack_blocks(
+    blocks: list[str], separator: str, limit: int = DISCORD_MESSAGE_LIMIT
+) -> list[str]:
+    """Packs blocks of text into messages within Discord's limit.
+
+    A block is never split if it fits in a message by itself. Blocks that share
+    a message have `separator` as a line between them. A block longer than the
+    limit is cut by split_message().
+    """
+    messages: list[str] = []
+    current = ""
+    for block in blocks:
+        candidate = f"{current}\n{separator}\n{block}" if current else block
+        if len(candidate) <= limit:
+            current = candidate
+            continue
+        if current:
+            messages.append(current)
+            current = ""
+        if len(block) <= limit:
+            current = block
+        else:
+            *full, current = split_message(block, limit)
+            messages += full
+    if current:
+        messages.append(current)
+    return messages
