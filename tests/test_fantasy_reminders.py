@@ -1310,7 +1310,9 @@ class TestPprInTheRecap:
         assert all(len(m) <= 2000 for m in sent)
         first_career = next(m for m in sent if "**CAREER PPR**" in m)
         assert first_career.startswith("**CAREER PPR**")  # a message of its own
-        before = sent[sent.index(first_career) - 1]
+        career_at = sent.index(first_career)
+        assert career_at > 0
+        before = sent[career_at - 1]
         assert before.endswith(final[-1])  # the one before ends with the final PPR
 
     @pytest.mark.asyncio
