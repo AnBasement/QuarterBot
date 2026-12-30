@@ -6,6 +6,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and th
 
 ## [Unreleased]
 
+## [1.7.0] - 30-12-2026
+
 ### Changed
 - The season-end recap is split into Discord messages between its sections, never in the middle of one, so for example the career PPR is no longer cut apart
 - The career PPR lines are shorter: the number of seasons is no longer shown. `PPR_CAREER_LINE_TEMPLATE` text that uses `{seasons}` still works. `PPR_CAREER_FIRST_LINE_TEMPLATE` does not receive `{seasons}`, so remove it from custom text.
@@ -184,7 +186,8 @@ The first public release. Before this, the bot ran privately for one league.
 - A reaction that isn't one of the game's two teams (e.g. 👍, or the wrong team) no longer replaces a player's pick on export
 - Without `discord_ids.json` (or with a broken one), injury warnings stopped completely. They now go out as one general `@everyone` message
 
-[Unreleased]: https://github.com/AnBasement/QuarterBot/compare/v1.6.1...HEAD
+[Unreleased]: https://github.com/AnBasement/QuarterBot/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/AnBasement/QuarterBot/compare/v1.6.1...v1.7.0
 [1.6.1]: https://github.com/AnBasement/QuarterBot/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/AnBasement/QuarterBot/compare/v1.5.1...v1.6.0
 [1.5.1]: https://github.com/AnBasement/QuarterBot/compare/v1.5.0...v1.5.1
