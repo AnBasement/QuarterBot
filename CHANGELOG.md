@@ -176,7 +176,8 @@ The first public release. Before this, the bot ran privately for one league.
 - A reaction that isn't one of the game's two teams (e.g. 👍, or the wrong team) no longer replaces a player's pick on export
 - Without `discord_ids.json` (or with a broken one), injury warnings stopped completely. They now go out as one general `@everyone` message
 
-[Unreleased]: https://github.com/AnBasement/QuarterBot/compare/v1.6.0...HEAD
+[Unreleased]: https://github.com/AnBasement/QuarterBot/compare/v1.6.1...HEAD
+[1.6.1]: https://github.com/AnBasement/QuarterBot/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/AnBasement/QuarterBot/compare/v1.5.1...v1.6.0
 [1.5.1]: https://github.com/AnBasement/QuarterBot/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/AnBasement/QuarterBot/releases/tag/v1.5.0
