@@ -1027,6 +1027,23 @@ async def test_two_managers_give_only_two_medals():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "setting", ["STREAMER_AWARD_UNIT_LABEL", "STREAMER_BEST_PICKUP_TEMPLATE"]
+)
+async def test_a_text_set_to_empty_leaves_no_blank_line_in_the_section(
+    setting, monkeypatch
+):
+    """The recap reads a blank line as the start of a new block, so an empty
+    text must not leave one inside the section."""
+    monkeypatch.setattr(f"cogs.streamer.{setting}", "")
+
+    lines, _ = await season_end(command_league(teams=3), award_starts())
+
+    assert lines[0] == ""  # the block marker stays
+    assert lines.count("") == 1  # and it is the only one
+
+
+@pytest.mark.asyncio
 async def test_the_whole_regular_season_is_read():
     _, read = await season_end(command_league(teams=3), award_starts())
 

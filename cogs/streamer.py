@@ -500,7 +500,7 @@ class Streamer(commands.Cog):
                 )
             )
         lines.append(STREAMER_FULL_LIST_MESSAGE)
-        return lines
+        return [lines[0], *(line for line in lines[1:] if line)]
 
     @commands.command(name="streamer")
     async def streamer(self, ctx: commands.Context, year: int | None = None) -> None:
