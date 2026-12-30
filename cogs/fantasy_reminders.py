@@ -33,7 +33,7 @@ from data.config import (
 from data.discord_ids import load_discord_ids
 from core.decorators import admin_only
 from core.utils.espn_helpers import ESPN_ERRORS, get_league
-from core.utils.discord_helpers import get_text_channel, split_message
+from core.utils.discord_helpers import get_text_channel, pack_blocks
 from core.utils.quiet_hours import clamp_to_quiet_hours
 from data.messages import (
     WAIVER_REMINDER_MESSAGE,
@@ -245,30 +245,36 @@ class FantasyReminders(commands.Cog):
                 ("", [SEASON_END_MESSAGE]),
             ]
 
-        msg: list[str] = []
+        blocks: list[list[str]] = []
         previous_name = ""
         for name, lines in sections:
-            # Some sections start with a blank line of their own: drop it, the
-            # divider separates the sections.
-            lines = [line for line in lines if line != ""]
-            if not lines:
+            # A blank line starts a new block: a section begins with one, and the
+            # season-end PPR section has one between the final and the career PPR.
+            groups: list[list[str]] = [[]]
+            for line in lines:
+                if line == "":
+                    groups.append([])
+                else:
+                    groups[-1].append(line)
+            groups = [group for group in groups if group]
+            if not groups:
                 continue  # an empty section must not leave a double divider
             # The win and loss streaks read as one block: no divider between.
-            joined_streaks = (
-                previous_name == "winningstreaks" and name == "losingstreaks"
-            )
-            if msg and not joined_streaks:
-                msg.append(SECTION_DIVIDER)
-            msg += lines
+            if previous_name == "winningstreaks" and name == "losingstreaks" and blocks:
+                blocks[-1] += groups[0]
+                groups = groups[1:]
+            blocks += groups
             previous_name = name
 
-        if not msg:
+        if not blocks:
             logger.warning("DIGEST_SECTIONS left nothing to post")
             return False
 
         if channel:
-            for chunk in split_message("\n".join(msg)):
-                await channel.send(chunk)
+            for message in pack_blocks(
+                ["\n".join(block) for block in blocks], SECTION_DIVIDER
+            ):
+                await channel.send(message)
         return True
 
     async def _section(
